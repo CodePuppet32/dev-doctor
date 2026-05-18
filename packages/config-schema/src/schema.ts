@@ -256,7 +256,13 @@ export const devdoctorConfigSchema = z
           .default({ detect: [] }),
       })
       .strict()
-      .default({}),
+      .default({
+        environment: { manager: "auto", path: ".venv", require_active: false },
+        package_manager: { allowed: [] },
+        dependency_groups: { include: [] },
+        quality: { lint: {}, test: {}, typecheck: {} },
+        frameworks: { detect: [] },
+      }),
     providers: z
       .object({
         enabled: z.array(z.enum(knownProviderIds)).default([]),
@@ -276,6 +282,7 @@ export const devdoctorConfigSchema = z
       .default([]),
     profiles: z
       .record(
+        z.string(),
         z
           .object({
             root: z.string().min(1),
@@ -296,6 +303,7 @@ export const devdoctorConfigSchema = z
       .default({}),
     services: z
       .record(
+        z.string(),
         z
           .object({
             runtime: z.enum(["docker_compose", "local_process"]).optional(),
@@ -325,6 +333,7 @@ export const devdoctorConfigSchema = z
       .default({ files: [".env"], required: [], upload_key_names: false }),
     commands: z
       .record(
+        z.string(),
         z
           .object({
             command: commandSpecSchema,
