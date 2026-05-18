@@ -536,7 +536,9 @@ class InMemoryStore implements CheckRunStore {
       return null;
     }
     return Array.from(this.projectTokens.values())
-      .filter((token) => token.org_id === orgId && token.project_id === projectId)
+      .filter(
+        (token) => token.org_id === orgId && token.project_id === projectId,
+      )
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
 
@@ -649,9 +651,7 @@ class InMemoryStore implements CheckRunStore {
     return record;
   }
 
-  async consumeCliDeviceCode(
-    id: string,
-  ): Promise<CliDeviceCodeRecord | null> {
+  async consumeCliDeviceCode(id: string): Promise<CliDeviceCodeRecord | null> {
     const record = this.deviceCodes.get(id);
     if (!record || record.status !== "approved") {
       return null;
@@ -1186,9 +1186,7 @@ class PrismaStore implements CheckRunStore {
     return toCliDeviceCodeRecord(row);
   }
 
-  async consumeCliDeviceCode(
-    id: string,
-  ): Promise<CliDeviceCodeRecord | null> {
+  async consumeCliDeviceCode(id: string): Promise<CliDeviceCodeRecord | null> {
     const existing = await this.prisma.cliDeviceCode.findUnique({
       where: { id },
     });
@@ -1716,9 +1714,10 @@ function toCliDeviceCodeRecord(row: {
     device_code_hash: row.device_code_hash,
     user_code_hash: row.user_code_hash,
     user_code_prefix: row.user_code_prefix,
-    status: row.status === "approved" || row.status === "consumed"
-      ? row.status
-      : "pending",
+    status:
+      row.status === "approved" || row.status === "consumed"
+        ? row.status
+        : "pending",
     user_id: row.user_id,
     org_id: row.org_id,
     expires_at: row.expires_at.toISOString(),

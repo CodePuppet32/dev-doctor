@@ -18,4 +18,3 @@ export function startupInfo(service: string): Record<string, unknown> {
 export const defaultRetentionDays = Number(
   process.env.DEVDOCTOR_CHECK_RUN_RETENTION_DAYS ?? 90,
 );
-

@@ -356,45 +356,42 @@ export async function registerCheckRunRoutes(
   app.get<{
     Params: { orgId: string; projectId: string };
     Querystring: Record<string, string | undefined>;
-  }>(
-    "/v1/orgs/:orgId/projects/:projectId/health",
-    async (request, reply) => {
-      if (!requireAuthenticated(request, reply)) {
-        return;
-      }
-      if (
-        !canReadProject(
-          request.authContext,
-          request.params.orgId,
-          request.params.projectId,
-        )
-      ) {
-        return reply.status(403).send(
-          toErrorResponse({
-            code: "FORBIDDEN",
-            message: "You do not have access to this resource.",
-            requestId: request.id,
-          }),
-        );
-      }
-      const query = querySchema.parse(request.query);
-      const health = await store.projectHealth(
+  }>("/v1/orgs/:orgId/projects/:projectId/health", async (request, reply) => {
+    if (!requireAuthenticated(request, reply)) {
+      return;
+    }
+    if (
+      !canReadProject(
+        request.authContext,
         request.params.orgId,
         request.params.projectId,
-        toStoreQuery(query),
+      )
+    ) {
+      return reply.status(403).send(
+        toErrorResponse({
+          code: "FORBIDDEN",
+          message: "You do not have access to this resource.",
+          requestId: request.id,
+        }),
       );
-      if (!health) {
-        return reply.status(404).send(
-          toErrorResponse({
-            code: "PROJECT_NOT_FOUND",
-            message: "Project was not found or you do not have access.",
-            requestId: request.id,
-          }),
-        );
-      }
-      return { health };
-    },
-  );
+    }
+    const query = querySchema.parse(request.query);
+    const health = await store.projectHealth(
+      request.params.orgId,
+      request.params.projectId,
+      toStoreQuery(query),
+    );
+    if (!health) {
+      return reply.status(404).send(
+        toErrorResponse({
+          code: "PROJECT_NOT_FOUND",
+          message: "Project was not found or you do not have access.",
+          requestId: request.id,
+        }),
+      );
+    }
+    return { health };
+  });
 
   app.get<{
     Params: { orgId: string; projectId: string };

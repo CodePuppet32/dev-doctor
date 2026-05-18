@@ -91,7 +91,10 @@ export function apiBaseUrl(): string {
   return baseUrl;
 }
 
-export function appendQuery(path: string, params: Record<string, string | undefined>): string {
+export function appendQuery(
+  path: string,
+  params: Record<string, string | undefined>,
+): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value) {

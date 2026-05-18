@@ -7,13 +7,13 @@ The CLI works offline, without login, and without remote execution. The optional
 ## MVP Scope
 
 - Go CLI for `init`, `check`, `fix`, `setup`, `login`, `sync`, and `ci validate`.
-- Fastify API for orgs, projects, config validation, check-run ingestion, and audit placeholders.
+- Fastify API for orgs, projects, auth context, project tokens, config validation, check-run ingestion, and audit logs.
 - BullMQ worker scaffold for async rollups and future integrations.
 - Fastify webhook service scaffold for GitHub and Stripe entry points.
 - Next.js dashboard shell for aggregate project health.
 - Shared TypeScript packages for config schema, API types, sensitivity, telemetry, and fixer risk contracts.
 - Built-in Python providers for runtime, virtual environment, package manager, pyproject, quality tooling, web frameworks, migrations, workspaces, and Dev Container detection.
-- Phase 4 MVP loop: optional sanitized CLI upload, Prisma-backed check-run persistence, project health scoring, top failures, stack badges, and demo fixtures.
+- Phase 5 beta loop: optional sanitized CLI upload with hashed project tokens or CLI device login, Prisma-backed persistence, project health scoring, top failures, stack badges, dashboard filters, and opt-in Postgres integration tests.
 
 ## Architecture
 
@@ -57,7 +57,9 @@ go run ./cmd/devdoctor init --stack python
 go run ./cmd/devdoctor ci validate
 go run ./cmd/devdoctor check --json --no-upload
 go run ./cmd/devdoctor check --category python --provider python_runtime
-DEVDOCTOR_API_URL=http://localhost:4000 DEVDOCTOR_ORG_ID=00000000-0000-4000-8000-000000000001 DEVDOCTOR_PROJECT_ID=00000000-0000-4000-8000-000000000101 DEVDOCTOR_PROJECT_TOKEN=dev-local-token go run ./cmd/devdoctor check --upload
+DEVDOCTOR_API_URL=http://localhost:4000 DEVDOCTOR_ORG_ID=00000000-0000-4000-8000-000000000001 DEVDOCTOR_PROJECT_ID=00000000-0000-4000-8000-000000000101 DEVDOCTOR_PROJECT_TOKEN=ddp_... go run ./cmd/devdoctor check --upload
+go run ./cmd/devdoctor login
+go run ./cmd/devdoctor auth status
 ```
 
 Service development:
@@ -104,6 +106,7 @@ Then run the API, web app, build the CLI, and upload a sanitized report with `sc
 - Repo-defined commands require developer consent.
 - Structured `argv` commands are preferred over shell strings.
 - Secret values, raw command output, and blocked evidence are not uploadable.
+- Project tokens and CLI sessions are stored hashed, not plaintext.
 - Every uploadable field has a sensitivity classification.
 - SaaS data is org-scoped and designed for PostgreSQL RLS.
 - Dashboard defaults to aggregate team/project data, not named developer views.
@@ -124,3 +127,11 @@ make test
 ```
 
 This delegates to `pnpm test` for TypeScript workspaces and `go test ./...` for the CLI.
+
+Postgres integration tests are opt-in:
+
+```bash
+RUN_POSTGRES_TESTS=1 DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor pnpm test:integration
+```
+
+See `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, and `docs/operations.md` for beta usage details.

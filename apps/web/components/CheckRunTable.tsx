@@ -77,4 +77,3 @@ function formatDate(value: string): string {
     minute: "2-digit",
   }).format(new Date(value));
 }
-

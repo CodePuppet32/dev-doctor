@@ -14,4 +14,6 @@ await app.listen({
   port,
   host,
 });
-console.log(JSON.stringify({ service: "webhook", status: "started", port, host }));
+console.log(
+  JSON.stringify({ service: "webhook", status: "started", port, host }),
+);

@@ -42,4 +42,3 @@ export function tokenPrefix(token: string): string {
 export function tokenLastFour(token: string): string {
   return token.slice(-4);
 }
-

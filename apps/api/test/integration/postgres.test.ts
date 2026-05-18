@@ -3,11 +3,14 @@ import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { createApp } from "../../src/app.js";
 import { createPrismaStore } from "../../src/lib/store.js";
 
-const runPostgres = process.env.RUN_POSTGRES_TESTS === "1" && process.env.DATABASE_URL;
+const runPostgres =
+  process.env.RUN_POSTGRES_TESTS === "1" && process.env.DATABASE_URL;
 const describePostgres = runPostgres ? describe : describe.skip;
 
 type IntegrationPayload = Record<string, unknown> & {
-  results: Array<Record<string, unknown> & { evidence: Array<Record<string, unknown>> }>;
+  results: Array<
+    Record<string, unknown> & { evidence: Array<Record<string, unknown>> }
+  >;
 };
 
 function payload(runId: string): IntegrationPayload {
@@ -142,18 +145,18 @@ describePostgres("postgres integration lane", () => {
       url: `/v1/orgs/${orgId}/projects/${projectId}/health`,
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(health.json<{ health: { score: number } }>().health.score).toBeLessThan(
-      100,
-    );
+    expect(
+      health.json<{ health: { score: number } }>().health.score,
+    ).toBeLessThan(100);
 
     const failures = await app.inject({
       method: "GET",
       url: `/v1/orgs/${orgId}/projects/${projectId}/top-failures`,
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(failures.json<{ failures: unknown[] }>().failures.length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      failures.json<{ failures: unknown[] }>().failures.length,
+    ).toBeGreaterThan(0);
 
     const stack = await app.inject({
       method: "GET",
@@ -161,7 +164,13 @@ describePostgres("postgres integration lane", () => {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(stack.json<{ stack: string[] }>().stack).toEqual(
-      expect.arrayContaining(["Node", "Docker Compose", "Python", "uv", "FastAPI"]),
+      expect.arrayContaining([
+        "Node",
+        "Docker Compose",
+        "Python",
+        "uv",
+        "FastAPI",
+      ]),
     );
   });
 

@@ -24,6 +24,10 @@ DevDoctor does not provide remote shell execution on developer machines. The Saa
 
 Env values, private tokens, raw command output, and blocked evidence are not uploadable by default. `secret_value` and `blocked` are never accepted by the API. `sensitive_key_name` upload is configurable and disabled by default.
 
+Phase 5 adds scoped beta auth. Project tokens use the `ddp_` prefix, are stored hashed, and can only access their own project with explicit scopes. CLI sessions use the `ddc_` prefix, are also stored hashed, and resolve to user memberships. Development auth is disabled unless `DEVDOCTOR_AUTH_MODE=development` is explicitly configured.
+
+Security-relevant auth, token, and upload events are written to audit logs without full tokens, secret values, DSNs, env values, or raw output.
+
 ## Release Security
 
 Release hardening is deferred but required before public distribution: signed binaries, checksums, SBOMs, provenance, and documented verification steps.

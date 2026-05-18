@@ -38,4 +38,3 @@ export function enforceRateLimit(
   );
   return false;
 }
-

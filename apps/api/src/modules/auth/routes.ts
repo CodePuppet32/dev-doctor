@@ -326,7 +326,8 @@ async function approvingUser(
   }
   if (request.authContext.actor_type === "development") {
     return store.upsertUserByEmail({
-      email: email ?? process.env.DEVDOCTOR_DEV_USER_EMAIL ?? "dev@local.devdoctor",
+      email:
+        email ?? process.env.DEVDOCTOR_DEV_USER_EMAIL ?? "dev@local.devdoctor",
       displayName: "DevDoctor Local Beta User",
     });
   }

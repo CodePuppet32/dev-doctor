@@ -84,9 +84,17 @@ export function ProjectTokenManager({
         </button>
       </div>
       {createdToken ? (
-        <pre className="code-block" aria-label="Created project token">
-          {createdToken}
-        </pre>
+        <div className="created-token">
+          <pre className="code-block" aria-label="Created project token">
+            {createdToken}
+          </pre>
+          <button
+            type="button"
+            onClick={() => void navigator.clipboard.writeText(createdToken)}
+          >
+            Copy
+          </button>
+        </div>
       ) : null}
       {error ? <p className="status-fail">{error}</p> : null}
       {tokens.length === 0 ? (
@@ -149,4 +157,3 @@ function formatDate(value?: string | null): string {
     year: "numeric",
   }).format(new Date(value));
 }
-

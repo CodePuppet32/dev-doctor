@@ -1,0 +1,47 @@
+# Auth Model
+
+Phase 5 adds a beta auth foundation without making SaaS required for local checks.
+
+## Actors
+
+- `development`: local beta actor enabled only with `DEVDOCTOR_AUTH_MODE=development`.
+- `user`: logged-in dashboard or CLI user backed by org memberships.
+- `project_token`: project-scoped token for CLI/CI check-run upload.
+- `service`: reserved for internal worker/service calls.
+
+`AuthContext` carries actor type, actor ID, optional org/project IDs, role, scopes, request ID, and auth method.
+
+## Roles
+
+- `owner`: manage orgs, members, project tokens, dashboards, and uploads.
+- `admin`: manage projects and project tokens, read dashboards, upload runs.
+- `maintainer`: manage project settings/tokens, read dashboards, upload runs.
+- `developer`: upload runs and read project dashboards.
+- `viewer`: read dashboards only.
+
+All org/project APIs enforce membership or scoped token access on the API. Frontend filtering is not treated as authorization.
+
+## CLI Device Login
+
+`devdoctor login` starts `POST /v1/auth/device/start`, prints the verification URL and code, then polls `POST /v1/auth/device/poll`.
+
+Local beta approval is available at `POST /v1/auth/device/approve` when the API is already authenticated or running explicit development auth. Future production replacement can use OAuth/OIDC while preserving the CLI command shape.
+
+CLI tokens use the `ddc_` prefix, expire, and are stored only in the local auth store. The fallback file store is user-only (`0600` on POSIX) and documented as a beta fallback, not a long-term keychain replacement.
+
+## Development Auth
+
+Development auth is disabled by default. Enable it only for local beta:
+
+```bash
+DEVDOCTOR_AUTH_MODE=development
+```
+
+If `NODE_ENV=production`, development auth is ignored unless `DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION=1` is set.
+
+## Production TODOs
+
+- Replace local beta approval with an OAuth/OIDC provider.
+- Add refresh-token rotation if longer CLI sessions are needed.
+- Add browser session cookies for the dashboard.
+- Add stronger distributed rate limits for auth endpoints.

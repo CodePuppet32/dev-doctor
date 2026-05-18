@@ -101,4 +101,3 @@ export function RunFilters({ values }: { values: RunFilterValues }) {
 function dateInput(value?: string): string {
   return value?.slice(0, 10) ?? "";
 }
-

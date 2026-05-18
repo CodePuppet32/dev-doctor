@@ -270,6 +270,13 @@ button:disabled {
   margin: 12px 0;
 }
 
+.created-token {
+  align-items: start;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .code-block {
   background: #101828;
   border-radius: 8px;

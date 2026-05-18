@@ -1,8 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
-import {
-  authContextPlugin,
-  type AuthMode,
-} from "./plugins/auth-context.js";
+import { authContextPlugin, type AuthMode } from "./plugins/auth-context.js";
 import { registerOrgRoutes } from "./modules/orgs/routes.js";
 import { registerProjectRoutes } from "./modules/projects/routes.js";
 import { registerCheckRunRoutes } from "./modules/check-runs/routes.js";

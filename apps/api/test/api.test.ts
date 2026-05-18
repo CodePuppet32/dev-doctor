@@ -206,9 +206,8 @@ describe("api service", () => {
   });
 
   it("allows a user actor to access its org project but not another org", async () => {
-    const { app, store, orgId, projectId, token } = await createUserSession(
-      "developer",
-    );
+    const { app, store, orgId, projectId, token } =
+      await createUserSession("developer");
     const ownProject = await app.inject({
       method: "GET",
       url: `/v1/orgs/${orgId}/projects/${projectId}`,
@@ -347,8 +346,9 @@ describe("api service", () => {
     expect(tokens?.[0]?.last_used_at).toBeTruthy();
     const auditLogs = await store.listAuditLogs(orgId);
     expect(JSON.stringify(auditLogs)).not.toContain(token);
-    expect(auditLogs?.some((event) => event.action === "check_run.uploaded"))
-      .toBe(true);
+    expect(
+      auditLogs?.some((event) => event.action === "check_run.uploaded"),
+    ).toBe(true);
   });
 
   it("validates config through the org-scoped route", async () => {

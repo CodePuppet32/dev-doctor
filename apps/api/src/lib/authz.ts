@@ -41,7 +41,12 @@ export interface AuthContext {
   role?: Role;
   scopes: string[];
   request_id: string;
-  auth_method: "none" | "development" | "cli_session" | "project_token" | "service";
+  auth_method:
+    | "none"
+    | "development"
+    | "cli_session"
+    | "project_token"
+    | "service";
   memberships: AuthMembership[];
   token_id?: string;
   token_prefix?: string;
@@ -159,7 +164,10 @@ export function canManageMembers(context: AuthContext, orgId: string): boolean {
   return hasRolePermission(context, orgId, "members:manage");
 }
 
-export function canManageProjects(context: AuthContext, orgId: string): boolean {
+export function canManageProjects(
+  context: AuthContext,
+  orgId: string,
+): boolean {
   return hasRolePermission(context, orgId, "projects:manage");
 }
 
@@ -263,4 +271,3 @@ export function requireAuthenticated(
   sendAuthError(request, reply, 401, "UNAUTHORIZED");
   return false;
 }
-

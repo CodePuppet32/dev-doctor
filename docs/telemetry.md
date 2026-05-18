@@ -42,3 +42,5 @@ Telemetry is optional and data-minimized. The CLI is useful without login or net
 ```
 
 Python providers must upload counts and booleans instead of raw dependency lists. The API rejects `secret_value`, `blocked`, raw output by default, and evidence values that look like DSNs or private tokens even if they are mislabeled. See `docs/check-run-ingestion.md` for the upload contract.
+
+Phase 5 keeps the same evidence boundary after auth. Project tokens and CLI sessions authorize upload, but they do not change what evidence is accepted. Audit logs record token prefixes and event metadata only, never full tokens or raw evidence.

@@ -36,7 +36,9 @@ export default async function RunsPage({
   );
 }
 
-function normalizeFilters(values: RunFilterValues): Record<string, string | undefined> {
+function normalizeFilters(
+  values: RunFilterValues,
+): Record<string, string | undefined> {
   return {
     provider_id: values.provider_id,
     status: values.status,
@@ -62,4 +64,3 @@ function asDateTime(value: string | undefined, edge: "start" | "end") {
 function hasFilters(values: Record<string, string | undefined>): boolean {
   return Object.values(values).some(Boolean);
 }
-

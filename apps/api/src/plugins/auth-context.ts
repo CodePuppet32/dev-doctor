@@ -174,4 +174,3 @@ async function auditAuthFailure(
     metadata: { reason: input.reason },
   });
 }
-

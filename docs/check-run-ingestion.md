@@ -42,4 +42,6 @@ The CLI filters uploadable evidence before sending. The API enforces the same bo
 
 ## Auth mode
 
-Phase 4 keeps development auth isolated. `DEVDOCTOR_PROJECT_TOKEN` is the local/demo path. Production OAuth/device flow is future work.
+Phase 5 protects upload with scoped auth. `DEVDOCTOR_PROJECT_TOKEN` remains supported for CLI/CI upload, but tokens are now project-scoped, hashed at rest, revocable, and audited. Logged-in CLI sessions from the beta device flow can also upload when the user role allows it.
+
+Project tokens must include `check_run:write` and must match the route org/project. They cannot manage members, billing, or other tokens.
