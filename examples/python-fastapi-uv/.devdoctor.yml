@@ -1,0 +1,75 @@
+version: 1
+
+project:
+  name: python-fastapi-uv-demo
+  owner: platform
+
+providers:
+  enabled:
+    - python_runtime
+    - python_environment
+    - python_package_manager
+    - pyproject
+    - python_quality
+    - python_framework
+    - env_files
+    - git
+
+rule_packs:
+  - id: devdoctor.python
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.python.quality
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.python.web
+    version: "0.1.x"
+    source: builtin
+
+runtime:
+  python:
+    version: ">=3.11,<3.13"
+    required: true
+
+python:
+  environment:
+    manager: uv
+    path: ".venv"
+    require_active: false
+  package_manager:
+    preferred: uv
+    allowed:
+      - uv
+  frameworks:
+    detect:
+      - fastapi
+
+env:
+  files:
+    - .env
+  example_file: .env.example
+  required:
+    - DATABASE_URL
+  upload_key_names: false
+
+checks:
+  - id: python.runtime.available
+    severity: error
+  - id: python.version
+    severity: error
+  - id: python.venv.exists
+    severity: warning
+  - id: python.package_manager.detected
+    severity: error
+  - id: python.pyproject.valid
+    severity: error
+  - id: python.fastapi.detected
+    severity: info
+  - id: env.required
+    severity: error
+
+reporting:
+  upload_results: false
+  upload_machine_name: false
+  upload_username: false
+  upload_env_key_names: false

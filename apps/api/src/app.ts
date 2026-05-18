@@ -1,0 +1,58 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import { authContextPlugin } from "./plugins/auth-context.js";
+import { registerOrgRoutes } from "./modules/orgs/routes.js";
+import { registerProjectRoutes } from "./modules/projects/routes.js";
+import { registerCheckRunRoutes } from "./modules/check-runs/routes.js";
+import { registerConfigValidationRoutes } from "./modules/config-validation/routes.js";
+import { createDefaultStore, type CheckRunStore } from "./lib/store.js";
+import { toErrorResponse } from "./lib/errors.js";
+
+export async function createApp(
+  options: { store?: CheckRunStore } = {},
+): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: false,
+    genReqId: (request) =>
+      String(request.headers["x-request-id"] ?? crypto.randomUUID()),
+  });
+  const store = options.store ?? createDefaultStore();
+
+  app.setErrorHandler((error, request, reply) => {
+    const statusCode = "statusCode" in error ? Number(error.statusCode) : 500;
+    void reply.status(statusCode >= 400 ? statusCode : 500).send(
+      toErrorResponse({
+        code: statusCode === 400 ? "BAD_REQUEST" : "INTERNAL_ERROR",
+        message: error.message,
+        requestId: request.id,
+      }),
+    );
+  });
+
+  app.addHook("onRequest", async (request, reply) => {
+    void reply.header("x-request-id", request.id);
+  });
+
+  await app.register(authContextPlugin);
+
+  app.get("/health", async () => ({ ok: true, service: "api" }));
+  app.get("/ready", async () => ({
+    ok: true,
+    dependencies: { db: "placeholder" },
+  }));
+  app.get("/openapi.json", async () => ({
+    openapi: "3.1.0",
+    info: { title: "DevDoctor API", version: "0.1.0" },
+    paths: {},
+  }));
+
+  await registerOrgRoutes(app, store);
+  await registerProjectRoutes(app, store);
+  await registerCheckRunRoutes(app, store);
+  await registerConfigValidationRoutes(app);
+
+  app.addHook("onClose", async () => {
+    await store.close?.();
+  });
+
+  return app;
+}

@@ -1,0 +1,283 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Tenant root. The primary key is named org_id so every org-owned relation is
+/// visually and mechanically scoped for future PostgreSQL RLS policies.
+model Organization {
+  org_id       String        @id @default(uuid()) @db.Uuid
+  name         String
+  slug         String        @unique
+  created_at   DateTime      @default(now())
+  updated_at   DateTime      @updatedAt
+  memberships  Membership[]
+  projects     Project[]
+  audit_logs   AuditLog[]
+  provider_policies OrgProviderPolicy[]
+  rule_pack_installations OrgRulePackInstallation[]
+
+  @@map("organizations")
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  email        String        @unique
+  display_name String?
+  created_at   DateTime      @default(now())
+  updated_at   DateTime      @updatedAt
+  memberships  Membership[]
+
+  @@map("users")
+}
+
+model Membership {
+  id         String       @id @default(uuid()) @db.Uuid
+  org_id     String       @db.Uuid
+  user_id    String       @db.Uuid
+  role       String
+  created_at DateTime     @default(now())
+  updated_at DateTime     @updatedAt
+  org        Organization @relation(fields: [org_id], references: [org_id], onDelete: Cascade)
+  user       User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([org_id, user_id])
+  @@index([org_id])
+  @@map("memberships")
+}
+
+model Project {
+  id                   String               @id @default(uuid()) @db.Uuid
+  org_id               String               @db.Uuid
+  name                 String
+  slug                 String
+  created_at           DateTime             @default(now())
+  updated_at           DateTime             @updatedAt
+  org                  Organization         @relation(fields: [org_id], references: [org_id], onDelete: Cascade)
+  check_runs           CheckRun[]
+  check_results        CheckResult[]
+  configs              ProjectConfig[]
+  stack_tags           ProjectStackTag[]
+  github_installations GitHubInstallation[]
+  slack_installations  SlackInstallation[]
+
+  @@unique([org_id, slug])
+  @@index([org_id, slug])
+  @@map("projects")
+}
+
+model CheckRun {
+  id                    String        @id @default(uuid()) @db.Uuid
+  org_id                String        @db.Uuid
+  project_id            String        @db.Uuid
+  run_id                String
+  source                String
+  run_type              String        @default("check")
+  status                String        @default("unknown")
+  config_version        Int
+  profile_name          String?
+  redacted_project_root String?
+  branch                String?
+  commit_sha            String?
+  cli_version           String?
+  os                    String?
+  arch                  String?
+  duration_ms           Int?
+  summary               Json?
+  providers             Json?
+  rule_packs            Json?
+  capabilities          Json?
+  stack_tags            Json?
+  ecosystem_metadata    Json?
+  started_at            DateTime
+  completed_at          DateTime
+  received_at           DateTime      @default(now())
+  created_at            DateTime      @default(now())
+  updated_at            DateTime      @updatedAt
+  project               Project       @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  results               CheckResult[]
+
+  @@unique([org_id, project_id, run_id])
+  @@index([org_id, project_id, created_at])
+  @@map("check_runs")
+}
+
+model CheckResult {
+  id            String   @id @default(uuid()) @db.Uuid
+  org_id        String   @db.Uuid
+  project_id    String   @db.Uuid
+  check_run_id  String   @db.Uuid
+  check_id      String
+  provider_id   String?
+  provider_type String?
+  rule_pack_id  String?
+  capabilities  Json?
+  category      String   @default("general")
+  status        String
+  severity      String
+  message       String
+  duration_ms   Int?
+  fix_available Boolean  @default(false)
+  fix_risk      String?
+  evidence      Json
+  created_at    DateTime @default(now())
+  project       Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  check_run     CheckRun @relation(fields: [check_run_id], references: [id], onDelete: Cascade)
+
+  @@index([org_id, project_id, check_id, status, created_at])
+  @@index([org_id, project_id, provider_id, created_at], map: "check_results_provider_idx")
+  @@map("check_results")
+}
+
+model ProjectStackTag {
+  id         String   @id @default(uuid()) @db.Uuid
+  org_id     String   @db.Uuid
+  project_id String   @db.Uuid
+  tag        String
+  source     String
+  created_at DateTime @default(now())
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+
+  @@unique([org_id, project_id, tag, source])
+  @@index([org_id, project_id, tag])
+  @@map("project_stack_tags")
+}
+
+model ProjectConfig {
+  id            String   @id @default(uuid()) @db.Uuid
+  org_id        String   @db.Uuid
+  project_id    String   @db.Uuid
+  version       Int
+  config_hash   String
+  sanitized_yaml String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  project       Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+
+  @@index([org_id, project_id, created_at])
+  @@map("project_configs")
+}
+
+model CheckDefinition {
+  id          String   @id @default(uuid()) @db.Uuid
+  org_id      String   @db.Uuid
+  check_id    String
+  title       String
+  description String
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@unique([org_id, check_id])
+  @@map("check_definitions")
+}
+
+model RulePack {
+  id          String   @id @default(uuid()) @db.Uuid
+  rule_pack_id String  @unique
+  name        String
+  version     String
+  publisher   String
+  source      String
+  signature_metadata Json
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  providers   ProviderDefinition[]
+  installations OrgRulePackInstallation[]
+
+  @@map("rule_packs")
+}
+
+model ProviderDefinition {
+  id          String   @id @default(uuid()) @db.Uuid
+  provider_id String
+  provider_type String
+  rule_pack_id String? @db.Uuid
+  version     String
+  capabilities Json
+  metadata    Json
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  rule_pack   RulePack? @relation(fields: [rule_pack_id], references: [id], onDelete: SetNull)
+
+  @@unique([provider_id, version])
+  @@index([provider_type])
+  @@map("provider_definitions")
+}
+
+model OrgProviderPolicy {
+  id          String       @id @default(uuid()) @db.Uuid
+  org_id      String       @db.Uuid
+  disabled_providers Json
+  disabled_checks Json
+  disabled_fixers Json
+  allowed_capabilities Json
+  telemetry_policy Json
+  created_at  DateTime     @default(now())
+  updated_at  DateTime     @updatedAt
+  org         Organization @relation(fields: [org_id], references: [org_id], onDelete: Cascade)
+
+  @@index([org_id])
+  @@map("org_provider_policies")
+}
+
+model OrgRulePackInstallation {
+  id          String       @id @default(uuid()) @db.Uuid
+  org_id      String       @db.Uuid
+  rule_pack_id String      @db.Uuid
+  status      String
+  policy      Json
+  created_at  DateTime     @default(now())
+  updated_at  DateTime     @updatedAt
+  org         Organization @relation(fields: [org_id], references: [org_id], onDelete: Cascade)
+  rule_pack   RulePack     @relation(fields: [rule_pack_id], references: [id], onDelete: Cascade)
+
+  @@unique([org_id, rule_pack_id])
+  @@index([org_id])
+  @@map("org_rule_pack_installations")
+}
+
+model GitHubInstallation {
+  id              String   @id @default(uuid()) @db.Uuid
+  org_id          String   @db.Uuid
+  project_id      String?  @db.Uuid
+  installation_id String
+  account_login   String
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  project         Project? @relation(fields: [project_id], references: [id], onDelete: SetNull)
+
+  @@index([org_id, project_id])
+  @@map("github_installations")
+}
+
+model SlackInstallation {
+  id         String   @id @default(uuid()) @db.Uuid
+  org_id     String   @db.Uuid
+  project_id String?  @db.Uuid
+  team_id    String
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  project    Project? @relation(fields: [project_id], references: [id], onDelete: SetNull)
+
+  @@index([org_id, project_id])
+  @@map("slack_installations")
+}
+
+model AuditLog {
+  id          String       @id @default(uuid()) @db.Uuid
+  org_id      String       @db.Uuid
+  actor_user_id String?    @db.Uuid
+  action      String
+  target_type String
+  target_id   String?
+  metadata    Json
+  created_at  DateTime     @default(now())
+  org         Organization @relation(fields: [org_id], references: [org_id], onDelete: Cascade)
+
+  @@index([org_id, created_at])
+  @@map("audit_logs")
+}

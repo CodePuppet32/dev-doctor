@@ -1,0 +1,12 @@
+node_modules/
+.pnpm-store/
+dist/
+.next/
+.turbo/
+.idea/
+pnpm-lock.yaml
+package-lock.json
+devdoctor_v2_srs_hld_lld.md
+prisma/schema.prisma
+prisma/migrations/**/*.sql
+apps/web/tsconfig.tsbuildinfo

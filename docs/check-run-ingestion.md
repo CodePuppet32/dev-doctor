@@ -1,0 +1,45 @@
+# Check-run Ingestion
+
+Check runs are uploaded to:
+
+`POST /v1/orgs/:orgId/projects/:projectId/check-runs`
+
+## Payload
+
+Required fields include `runId`, `source`, `runType`, `projectSlug`, `configVersion`, `startedAt`, `completedAt`, and `results`.
+
+Optional safe metadata includes:
+
+- `profileName`
+- provider metadata
+- rule-pack metadata
+- capabilities
+- CLI version
+- OS/arch
+- safe branch and commit SHA
+- duration
+- stack/ecosystem metadata
+
+Each result includes check ID, provider ID/type, rule pack ID, category, status, severity, message, safe evidence, and safe fix risk metadata.
+
+## Idempotency
+
+The API treats `(orgId, projectId, runId)` as the idempotency key. Duplicate uploads return the existing check run with `idempotent: true`.
+
+## Evidence filtering
+
+The API rejects:
+
+- `secret_value`
+- `blocked`
+- `raw_output` unless policy allows raw output
+- `sensitive_key_name` unless policy allows key names
+- DSN-like values
+- token-like values
+- secret-like key names with non-empty string values
+
+The CLI filters uploadable evidence before sending. The API enforces the same boundary as the final gate.
+
+## Auth mode
+
+Phase 4 keeps development auth isolated. `DEVDOCTOR_PROJECT_TOKEN` is the local/demo path. Production OAuth/device flow is future work.

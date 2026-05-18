@@ -1,0 +1,92 @@
+version: 1
+
+project:
+  name: mixed-monorepo-demo
+  owner: platform
+
+providers:
+  enabled:
+    - python_workspace
+    - env_files
+    - git
+
+profiles:
+  api:
+    root: apps/api
+    providers:
+      - python_runtime
+      - python_environment
+      - python_package_manager
+      - pyproject
+      - python_framework
+    checks:
+      - id: python.runtime.available
+        severity: error
+      - id: python.package_manager.detected
+        severity: error
+      - id: python.pyproject.valid
+        severity: error
+      - id: python.fastapi.detected
+        severity: info
+  web:
+    root: apps/web
+    providers:
+      - node
+      - package_managers
+    checks:
+      - id: node.version
+        severity: error
+      - id: package_manager.detected
+        severity: error
+
+rule_packs:
+  - id: devdoctor.python
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.python.web
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.node
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.env_files
+    version: "0.1.x"
+    source: builtin
+
+runtime:
+  node:
+    version: ">=20 <23"
+    required: true
+  python:
+    version: ">=3.11,<3.13"
+    required: true
+
+python:
+  package_manager:
+    preferred: uv
+    allowed:
+      - uv
+  frameworks:
+    detect:
+      - fastapi
+
+env:
+  files:
+    - .env
+  example_file: .env.example
+  required:
+    - DATABASE_URL
+    - REDIS_URL
+  upload_key_names: false
+
+checks:
+  - id: python.workspace.detected
+    severity: info
+  - id: env.required
+    severity: error
+
+reporting:
+  upload_results: false
+  upload_machine_name: false
+  upload_username: false
+  upload_env_key_names: false

@@ -1,0 +1,29 @@
+# Security
+
+## No Remote Execution
+
+DevDoctor does not provide remote shell execution on developer machines. The SaaS can ingest sanitized results and coordinate future integrations, but it must not push commands to the CLI.
+
+## Repo Config Trust Boundary
+
+`.devdoctor.yml` is repo-defined input. Repo commands are untrusted until the developer reviews and approves them. Structured commands using `argv` arrays are preferred. Shell execution requires explicit `shell: true` and a script.
+
+## Fix Risk Levels
+
+- `read_only`: no local state change.
+- `local_write_non_destructive`: writes only when the target does not already exist.
+- `repo_command_requires_consent`: repo-defined command, consent required.
+- `network_or_install_requires_consent`: network or dependency install, consent required.
+- `service_start_requires_consent`: starts services, consent required.
+- `global_machine_change_requires_consent`: changes machine-global state, consent required.
+- `destructive_requires_typed_confirmation`: destructive action, typed confirmation required.
+- `manual_only`: DevDoctor explains the step but does not execute it.
+- `unsupported`: capability is not supported.
+
+## Secret Handling
+
+Env values, private tokens, raw command output, and blocked evidence are not uploadable by default. `secret_value` and `blocked` are never accepted by the API. `sensitive_key_name` upload is configurable and disabled by default.
+
+## Release Security
+
+Release hardening is deferred but required before public distribution: signed binaries, checksums, SBOMs, provenance, and documented verification steps.

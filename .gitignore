@@ -1,0 +1,16 @@
+.DS_Store
+.idea/
+.env
+.env.*
+!.env.example
+node_modules/
+.pnpm-store/
+dist/
+.next/
+coverage/
+.turbo/
+*.tsbuildinfo
+*.log
+tmp/
+cli/bin/
+cli/coverage.out

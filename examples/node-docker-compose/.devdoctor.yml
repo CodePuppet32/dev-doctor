@@ -1,0 +1,68 @@
+version: 1
+
+project:
+  name: node-docker-compose-demo
+  owner: platform
+
+providers:
+  enabled:
+    - node
+    - package_managers
+    - docker_compose
+    - env_files
+    - postgres
+    - git
+
+rule_packs:
+  - id: devdoctor.node
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.docker_compose
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.env_files
+    version: "0.1.x"
+    source: builtin
+
+runtime:
+  node:
+    version: ">=20 <23"
+    required: true
+
+package_manager:
+  name: pnpm
+  version: "9.x"
+  required: true
+
+services:
+  postgres:
+    runtime: docker_compose
+    compose_file: docker-compose.yml
+    service: postgres
+    port: 5432
+
+env:
+  files:
+    - .env
+  example_file: .env.example
+  required:
+    - DATABASE_URL
+  upload_key_names: false
+
+checks:
+  - id: node.version
+    severity: error
+  - id: package_manager.detected
+    severity: error
+  - id: docker.running
+    severity: error
+  - id: postgres.ready
+    severity: warning
+  - id: env.required
+    severity: error
+
+reporting:
+  upload_results: false
+  upload_machine_name: false
+  upload_username: false
+  upload_env_key_names: false

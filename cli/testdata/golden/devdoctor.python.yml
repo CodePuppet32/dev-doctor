@@ -1,0 +1,151 @@
+version: 1
+
+project:
+  name: "python-api"
+  owner: platform
+
+requires:
+  devdoctor: ">=0.1.0"
+  capabilities:
+    - python.runtime.available
+    - python.version
+    - python.venv.exists
+    - python.package_manager.detected
+    - python.pyproject.valid
+    - env.required
+
+providers:
+  enabled:
+    - python_runtime
+    - python_environment
+    - python_package_manager
+    - pyproject
+    - python_quality
+    - python_framework
+    - python_migrations
+    - python_workspace
+    - env_files
+    - git
+
+rule_packs:
+  - id: devdoctor.python
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.python.quality
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.python.web
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.env_files
+    version: "0.1.x"
+    source: builtin
+
+runtime:
+  python:
+    version: ">=3.11,<3.13"
+    sources:
+      - pyproject_requires_python
+      - python_version_file
+      - runtime_txt
+      - tool_versions
+      - mise_toml
+    required: true
+
+python:
+  environment:
+    manager: auto
+    path: ".venv"
+    require_active: true
+
+  package_manager:
+    preferred: uv
+    allowed:
+      - uv
+      - poetry
+      - pip
+      - pip_tools
+
+  dependency_groups:
+    include:
+      - default
+      - dev
+
+  quality:
+    lint:
+      tool: ruff
+      command:
+        argv: ["uv", "run", "ruff", "check", "."]
+        risk: repo_command_requires_consent
+
+    test:
+      tool: pytest
+      command:
+        argv: ["uv", "run", "pytest"]
+        risk: repo_command_requires_consent
+
+    typecheck:
+      tool: pyright
+      command:
+        argv: ["uv", "run", "pyright"]
+        risk: repo_command_requires_consent
+
+  frameworks:
+    detect:
+      - django
+      - fastapi
+      - flask
+
+services: {}
+
+env:
+  files:
+    - .env
+  example_file: .env.example
+  required: []
+  upload_key_names: false
+
+checks:
+  - id: python.runtime.available
+    severity: error
+  - id: python.version
+    severity: error
+  - id: python.venv.exists
+    severity: error
+  - id: python.venv.active
+    severity: warning
+  - id: python.package_manager.detected
+    severity: error
+  - id: python.package_manager.available
+    severity: error
+  - id: python.lockfile.present
+    severity: warning
+  - id: python.dependencies.installed
+    severity: error
+  - id: python.pyproject.present
+    severity: warning
+  - id: python.pyproject.valid
+    severity: error
+  - id: python.ruff.configured
+    severity: warning
+  - id: python.pytest.configured
+    severity: warning
+  - id: python.django.detected
+    severity: info
+  - id: python.fastapi.detected
+    severity: info
+  - id: python.flask.detected
+    severity: info
+  - id: python.migrations.detected
+    severity: info
+  - id: python.workspace.detected
+    severity: info
+  - id: env.required
+    severity: error
+
+reporting:
+  upload_results: false
+  upload_machine_name: false
+  upload_username: false
+  upload_env_key_names: false
+  upload_dependency_names: false

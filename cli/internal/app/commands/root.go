@@ -1,0 +1,43 @@
+package commands
+
+import (
+	"github.com/spf13/cobra"
+)
+
+const (
+	ExitOK                    = 0
+	ExitRequiredChecksFailed  = 1
+	ExitInternalError         = 2
+	ExitInvalidConfig         = 3
+	ExitUploadFailed          = 4
+	ExitUnsafeFixRefused      = 5
+	ExitUnsupportedCapability = 6
+)
+
+type ExitError struct {
+	Code    int
+	Message string
+}
+
+func (e *ExitError) Error() string {
+	return e.Message
+}
+
+func NewRootCommand() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "devdoctor",
+		Short:         "Local-first developer environment health checks",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	root.AddCommand(
+		newInitCommand(),
+		newCheckCommand(),
+		newFixCommand(),
+		newSetupCommand(),
+		newLoginCommand(),
+		newSyncCommand(),
+		newCICommand(),
+	)
+	return root
+}

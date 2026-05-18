@@ -1,0 +1,66 @@
+version: 1
+
+project:
+  name: python-django-poetry-demo
+  owner: platform
+
+providers:
+  enabled:
+    - python_runtime
+    - python_environment
+    - python_package_manager
+    - pyproject
+    - python_framework
+    - python_migrations
+    - env_files
+
+rule_packs:
+  - id: devdoctor.python
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.python.web
+    version: "0.1.x"
+    source: builtin
+
+runtime:
+  python:
+    version: ">=3.11,<3.13"
+    required: true
+
+python:
+  package_manager:
+    preferred: poetry
+    allowed:
+      - poetry
+  frameworks:
+    detect:
+      - django
+
+env:
+  files:
+    - .env
+  example_file: .env.example
+  required:
+    - DATABASE_URL
+    - SECRET_KEY
+  upload_key_names: false
+
+checks:
+  - id: python.version
+    severity: error
+  - id: python.package_manager.detected
+    severity: error
+  - id: python.django.detected
+    severity: info
+  - id: python.django.manage_py.present
+    severity: error
+  - id: python.django.migrations.present
+    severity: warning
+  - id: env.required
+    severity: error
+
+reporting:
+  upload_results: false
+  upload_machine_name: false
+  upload_username: false
+  upload_env_key_names: false

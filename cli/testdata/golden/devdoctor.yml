@@ -1,0 +1,90 @@
+version: 1
+
+project:
+  name: "payments-api"
+  owner: platform
+
+requires:
+  devdoctor: ">=0.1.0"
+  capabilities:
+    - node.version
+    - package_manager.detected
+    - docker.compose
+    - env.required
+    - ports.available
+
+providers:
+  enabled:
+    - node
+    - package_managers
+    - docker_compose
+    - env_files
+    - git
+
+rule_packs:
+  - id: devdoctor.node
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.docker_compose
+    version: "0.1.x"
+    source: builtin
+  - id: devdoctor.env_files
+    version: "0.1.x"
+    source: builtin
+
+runtime:
+  node:
+    version: "20.x"
+    required: true
+
+package_manager:
+  name: pnpm
+  version: "9.x"
+  required: true
+
+services:
+  app:
+    runtime: docker_compose
+    compose_file: docker-compose.yml
+    service: app
+    port: 5432
+    healthcheck:
+      command:
+        argv: ["docker", "compose", "-f", "docker-compose.yml", "ps"]
+      timeout_seconds: 5
+
+env:
+  files:
+    - .env
+  example_file: .env.example
+  required:
+    - DATABASE_URL
+    - REDIS_URL
+  upload_key_names: false
+
+commands:
+  install:
+    command:
+      argv: ["pnpm", "install"]
+    cwd: "."
+    requires_network: true
+    risk: network_or_install_requires_consent
+    approval: first_run
+
+checks:
+  - id: node.version
+    severity: error
+  - id: package_manager.detected
+    severity: error
+  - id: docker.running
+    severity: error
+  - id: env.required
+    severity: error
+  - id: ports.available
+    severity: warning
+
+reporting:
+  upload_results: false
+  upload_machine_name: false
+  upload_username: false
+  upload_env_key_names: false
