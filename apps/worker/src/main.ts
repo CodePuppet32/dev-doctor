@@ -7,6 +7,8 @@ console.log(
   JSON.stringify({
     service: "worker",
     status: "started",
+    environment: process.env.NODE_ENV ?? "development",
+    redisConfigured: Boolean(process.env.REDIS_URL),
     queues: handles.map((handle) => handle.name),
   }),
 );

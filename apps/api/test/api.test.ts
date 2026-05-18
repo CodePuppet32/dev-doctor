@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { assertOrgScoped } from "../src/lib/rls.js";
 import { calculateProjectHealth, topFailures } from "../src/lib/health.js";
+import { createMemoryStore } from "../src/lib/store.js";
+import { hashToken } from "../src/lib/token-security.js";
 
 async function createScopedProject() {
-  const app = await createApp();
+  const app = await createApp({ authMode: "development" });
   const org = await app.inject({
     method: "POST",
     url: "/v1/orgs",
@@ -18,6 +20,73 @@ async function createScopedProject() {
   });
   const projectId = project.json<{ project: { id: string } }>().project.id;
   return { app, orgId, projectId };
+}
+
+async function createUserSession(role: string) {
+  const store = createMemoryStore();
+  const org = await store.createOrganization({
+    name: "Platform",
+    slug: `platform-${crypto.randomUUID()}`,
+  });
+  const project = await store.createProject(org.id, {
+    name: "Payments",
+    slug: "payments",
+  });
+  if (!project) {
+    throw new Error("expected project");
+  }
+  const user = await store.createUser({
+    email: `${crypto.randomUUID()}@example.com`,
+  });
+  await store.upsertMembership({ orgId: org.id, userId: user.id, role });
+  const token = `ddc_test_${crypto.randomUUID()}`;
+  await store.createCliSession({
+    userId: user.id,
+    tokenHash: hashToken(token),
+    prefix: token.slice(0, 12),
+    scopes: ["dashboard:read", "check_run:write", "project:read"],
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  const app = await createApp({ store });
+  return { app, store, orgId: org.id, projectId: project.id, user, token };
+}
+
+async function createProjectTokenApp(input?: {
+  scopes?: string[];
+  revoked?: boolean;
+  expired?: boolean;
+}) {
+  const store = createMemoryStore();
+  const org = await store.createOrganization({
+    name: "Platform",
+    slug: `platform-${crypto.randomUUID()}`,
+  });
+  const project = await store.createProject(org.id, {
+    name: "Payments",
+    slug: "payments",
+  });
+  if (!project) {
+    throw new Error("expected project");
+  }
+  const token = `ddp_test_${crypto.randomUUID()}`;
+  const record = await store.createProjectToken(org.id, project.id, {
+    name: "ci",
+    tokenHash: hashToken(token),
+    prefix: token.slice(0, 12),
+    lastFour: token.slice(-4),
+    scopes: input?.scopes ?? ["check_run:write", "project:read"],
+    expiresAt: input?.expired
+      ? new Date(Date.now() - 1_000).toISOString()
+      : null,
+  });
+  if (!record) {
+    throw new Error("expected token");
+  }
+  if (input?.revoked) {
+    await store.revokeProjectToken(org.id, project.id, record.id);
+  }
+  const app = await createApp({ store });
+  return { app, store, orgId: org.id, projectId: project.id, token, record };
 }
 
 function payload(runId: string) {
@@ -120,8 +189,170 @@ describe("api service", () => {
     ).toBe(orgId);
   });
 
-  it("validates config through the org-scoped route", async () => {
+  it("rejects unauthenticated org-owned requests by default", async () => {
     const app = await createApp();
+    const response = await app.inject({ method: "GET", url: "/v1/orgs" });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it("enables development auth only when explicitly configured", async () => {
+    const disabled = await createApp();
+    const rejected = await disabled.inject({ method: "GET", url: "/v1/orgs" });
+    expect(rejected.statusCode).toBe(401);
+
+    const enabled = await createApp({ authMode: "development" });
+    const accepted = await enabled.inject({ method: "GET", url: "/v1/orgs" });
+    expect(accepted.statusCode).toBe(200);
+  });
+
+  it("allows a user actor to access its org project but not another org", async () => {
+    const { app, store, orgId, projectId, token } = await createUserSession(
+      "developer",
+    );
+    const ownProject = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/projects/${projectId}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(ownProject.statusCode).toBe(200);
+
+    const otherOrg = await store.createOrganization({
+      name: "Other",
+      slug: `other-${crypto.randomUUID()}`,
+    });
+    const otherProject = await store.createProject(otherOrg.id, {
+      name: "Other",
+      slug: "other",
+    });
+    const crossOrg = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${otherOrg.id}/projects/${otherProject?.id}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(crossOrg.statusCode).toBe(403);
+  });
+
+  it("enforces project token scope and project boundaries", async () => {
+    const { app, store, orgId, projectId, token } =
+      await createProjectTokenApp();
+    const upload = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: payload("token_run"),
+    });
+    expect(upload.statusCode).toBe(202);
+
+    const otherProject = await store.createProject(orgId, {
+      name: "Other",
+      slug: "other",
+    });
+    const crossProject = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${otherProject?.id}/check-runs`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: payload("token_cross_project"),
+    });
+    expect(crossProject.statusCode).toBe(403);
+
+    const members = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/members`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(members.statusCode).toBe(403);
+  });
+
+  it("enforces roles for project token management", async () => {
+    const viewer = await createUserSession("viewer");
+    const denied = await viewer.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${viewer.orgId}/projects/${viewer.projectId}/tokens`,
+      headers: { authorization: `Bearer ${viewer.token}` },
+      payload: { name: "viewer token", scopes: ["check_run:write"] },
+    });
+    expect(denied.statusCode).toBe(403);
+
+    const admin = await createUserSession("admin");
+    const created = await admin.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${admin.orgId}/projects/${admin.projectId}/tokens`,
+      headers: { authorization: `Bearer ${admin.token}` },
+      payload: { name: "admin token", scopes: ["check_run:write"] },
+    });
+    expect(created.statusCode).toBe(201);
+    const body = created.json<{
+      token: { token: string; prefix: string; id: string };
+    }>();
+    expect(body.token.token).toMatch(/^ddp_/);
+
+    const listed = await admin.app.inject({
+      method: "GET",
+      url: `/v1/orgs/${admin.orgId}/projects/${admin.projectId}/tokens`,
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    expect(listed.statusCode).toBe(200);
+    expect(JSON.stringify(listed.json())).not.toContain(body.token.token);
+
+    const revoked = await admin.app.inject({
+      method: "DELETE",
+      url: `/v1/orgs/${admin.orgId}/projects/${admin.projectId}/tokens/${body.token.id}`,
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    expect(revoked.statusCode).toBe(200);
+  });
+
+  it("rejects invalid, revoked, and expired project tokens", async () => {
+    const valid = await createProjectTokenApp();
+    const invalid = await valid.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${valid.orgId}/projects/${valid.projectId}/check-runs`,
+      headers: { authorization: "Bearer ddp_invalid" },
+      payload: payload("invalid_token"),
+    });
+    expect(invalid.statusCode).toBe(401);
+
+    const revoked = await createProjectTokenApp({ revoked: true });
+    const revokedResponse = await revoked.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${revoked.orgId}/projects/${revoked.projectId}/check-runs`,
+      headers: { authorization: `Bearer ${revoked.token}` },
+      payload: payload("revoked_token"),
+    });
+    expect(revokedResponse.statusCode).toBe(401);
+
+    const expired = await createProjectTokenApp({ expired: true });
+    const expiredResponse = await expired.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${expired.orgId}/projects/${expired.projectId}/check-runs`,
+      headers: { authorization: `Bearer ${expired.token}` },
+      payload: payload("expired_token"),
+    });
+    expect(expiredResponse.statusCode).toBe(401);
+  });
+
+  it("stores project token hashes only and updates last-used metadata", async () => {
+    const { app, store, orgId, projectId, token, record } =
+      await createProjectTokenApp();
+    expect(record.token_hash).not.toContain(token);
+    expect(record.token_hash).toBe(hashToken(token));
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: payload("last_used"),
+    });
+    const tokens = await store.listProjectTokens(orgId, projectId);
+    expect(tokens?.[0]?.last_used_at).toBeTruthy();
+    const auditLogs = await store.listAuditLogs(orgId);
+    expect(JSON.stringify(auditLogs)).not.toContain(token);
+    expect(auditLogs?.some((event) => event.action === "check_run.uploaded"))
+      .toBe(true);
+  });
+
+  it("validates config through the org-scoped route", async () => {
+    const app = await createApp({ authMode: "development" });
     const response = await app.inject({
       method: "POST",
       url: "/v1/orgs/org_1/projects/proj_1/config/validate",
@@ -131,6 +362,108 @@ describe("api service", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json<{ valid: boolean }>().valid).toBe(true);
+  });
+
+  it("runs the beta device login flow", async () => {
+    const app = await createApp({ authMode: "development" });
+    const org = await app.inject({
+      method: "POST",
+      url: "/v1/orgs",
+      payload: { name: "Device Org", slug: `device-${crypto.randomUUID()}` },
+    });
+    const orgId = org.json<{ organization: { id: string } }>().organization.id;
+
+    const start = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/start",
+    });
+    expect(start.statusCode).toBe(201);
+    const started = start.json<{
+      device_code: string;
+      user_code: string;
+      verification_uri: string;
+    }>();
+    expect(started.device_code).toBeTruthy();
+    expect(started.user_code).toBeTruthy();
+
+    const approve = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/approve",
+      payload: { user_code: started.user_code, orgId },
+    });
+    expect(approve.statusCode).toBe(200);
+
+    const poll = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/poll",
+      payload: { device_code: started.device_code },
+    });
+    expect(poll.statusCode).toBe(200);
+    expect(poll.json<{ access_token: string }>().access_token).toMatch(/^ddc_/);
+  });
+
+  it("returns pending, invalid, expired, and slow-down device flow responses", async () => {
+    const store = createMemoryStore();
+    const app = await createApp({ store, authMode: "development" });
+    const start = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/start",
+    });
+    const started = start.json<{ device_code: string }>();
+    const pending = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/poll",
+      payload: { device_code: started.device_code },
+    });
+    expect(pending.statusCode).toBe(200);
+    expect(pending.json<{ status: string }>().status).toBe("pending");
+
+    const tooSoon = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/poll",
+      payload: { device_code: started.device_code },
+    });
+    expect(tooSoon.statusCode).toBe(429);
+
+    const invalid = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/poll",
+      payload: { device_code: "missing" },
+    });
+    expect(invalid.statusCode).toBe(400);
+
+    await store.createCliDeviceCode({
+      deviceCodeHash: hashToken("expired-device"),
+      userCodeHash: hashToken("EXPIRED"),
+      userCodePrefix: "EXPI",
+      expiresAt: new Date(Date.now() - 1_000).toISOString(),
+      intervalSeconds: 1,
+    });
+    const expired = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/poll",
+      payload: { device_code: "expired-device" },
+    });
+    expect(expired.statusCode).toBe(400);
+    expect(expired.json<{ error: { code: string } }>().error.code).toBe(
+      "EXPIRED_DEVICE_CODE",
+    );
+  });
+
+  it("revokes CLI sessions on logout", async () => {
+    const { app, token } = await createUserSession("developer");
+    const logout = await app.inject({
+      method: "POST",
+      url: "/v1/auth/logout",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(logout.statusCode).toBe(200);
+    const whoami = await app.inject({
+      method: "GET",
+      url: "/v1/auth/whoami",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(whoami.statusCode).toBe(401);
   });
 
   it("creates, lists, details, and idempotently returns check runs", async () => {
@@ -169,8 +502,64 @@ describe("api service", () => {
     ).toHaveLength(2);
   });
 
+  it("filters check runs by provider, status, severity, profile, run type, and date", async () => {
+    const { app, orgId, projectId } = await createScopedProject();
+    await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      payload: { ...payload("run_filters_fail"), profileName: "api" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      payload: {
+        ...payload("run_filters_pass"),
+        runType: "ci_validate",
+        profileName: "web",
+        startedAt: "2026-01-02T00:00:00.000Z",
+        completedAt: "2026-01-02T00:00:01.000Z",
+        results: [
+          {
+            checkId: "node.version",
+            providerId: "node",
+            providerType: "language_runtime",
+            category: "runtime",
+            status: "pass",
+            severity: "info",
+            message: "ok",
+            evidence: [],
+          },
+        ],
+      },
+    });
+
+    for (const query of [
+      "provider_id=env_files",
+      "status=fail",
+      "severity=error",
+      "profile=api",
+      "run_type=check",
+      "from=2026-01-01T00:00:00.000Z&to=2026-01-01T23:59:59.999Z",
+    ]) {
+      const response = await app.inject({
+        method: "GET",
+        url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs?${query}`,
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json<{ checkRuns: unknown[] }>().checkRuns).toHaveLength(
+        1,
+      );
+    }
+
+    const empty = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs?profile=mobile`,
+    });
+    expect(empty.json<{ checkRuns: unknown[] }>().checkRuns).toHaveLength(0);
+  });
+
   it("rejects missing org/project scope", async () => {
-    const app = await createApp();
+    const app = await createApp({ authMode: "development" });
     const response = await app.inject({
       method: "POST",
       url: "/v1/orgs/missing/projects/missing/check-runs",

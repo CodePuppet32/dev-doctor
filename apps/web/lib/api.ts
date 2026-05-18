@@ -20,6 +20,18 @@ export interface CheckRun {
   results?: CheckResult[];
 }
 
+export interface ProjectToken {
+  id: string;
+  name: string;
+  prefix: string;
+  lastFour: string;
+  scopes: string[];
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  lastUsedAt?: string | null;
+  createdAt: string;
+}
+
 export interface CheckResult {
   id: string;
   check_id: string;
@@ -77,4 +89,15 @@ export async function apiGet<T>(path: string): Promise<T | null> {
 
 export function apiBaseUrl(): string {
   return baseUrl;
+}
+
+export function appendQuery(path: string, params: Record<string, string | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) {
+      query.set(key, value);
+    }
+  }
+  const serialized = query.toString();
+  return serialized ? `${path}?${serialized}` : path;
 }

@@ -5,16 +5,22 @@ export function CheckRunTable({
   runs,
   orgId,
   projectId,
+  filtered,
 }: {
   runs: CheckRun[];
   orgId: string;
   projectId: string;
+  filtered?: boolean;
 }) {
   if (runs.length === 0) {
     return (
       <section className="card">
         <h3>Recent Runs</h3>
-        <p className="muted">No sanitized check runs have been uploaded yet.</p>
+        <p className="muted">
+          {filtered
+            ? "No sanitized check runs match the selected filters."
+            : "No sanitized check runs have been uploaded yet."}
+        </p>
       </section>
     );
   }
@@ -45,7 +51,7 @@ export function CheckRunTable({
             <td>{run.run_type}</td>
             <td className={statusClass(run.status)}>{run.status}</td>
             <td>
-              {run.summary.pass ?? 0} pass · {run.summary.fail ?? 0} fail ·{" "}
+              {run.summary.pass ?? 0} pass - {run.summary.fail ?? 0} fail -{" "}
               {run.summary.error ?? 0} error
             </td>
             <td>{run.profile_name ?? "default"}</td>
@@ -71,3 +77,4 @@ function formatDate(value: string): string {
     minute: "2-digit",
   }).format(new Date(value));
 }
+

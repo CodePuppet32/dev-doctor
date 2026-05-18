@@ -43,11 +43,21 @@ func attemptUpload(
 	defer cancel()
 	outcome := upload.UploadCheckRun(ctx, settings, payload)
 	if outcome.Uploaded {
-		fmt.Fprintf(errWriter, "Upload complete: %s\n", outcome.DashboardURL)
+		fmt.Fprintf(
+			errWriter,
+			"Upload complete: project %s, run %s\nDashboard: %s\n",
+			settings.ProjectSlug,
+			payload.RunID,
+			outcome.DashboardURL,
+		)
 		return outcome
 	}
 	if outcome.Err != nil {
-		fmt.Fprintf(errWriter, "Upload failed: %s\n", outcome.Err.Error())
+		fmt.Fprintf(
+			errWriter,
+			"Upload failed: %s\nLocal checks completed; fix auth or project token settings and retry upload.\n",
+			outcome.Err.Error(),
+		)
 	}
 	return outcome
 }

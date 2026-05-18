@@ -214,6 +214,62 @@ a {
   margin: 0 0 16px;
 }
 
+.filter-form {
+  align-items: end;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 0 0 16px;
+  padding: 14px;
+}
+
+.filter-form label,
+.token-create-row {
+  display: grid;
+  gap: 6px;
+}
+
+.filter-form label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.filter-form input,
+.filter-form select,
+.token-create-row input {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  min-height: 36px;
+  padding: 7px 9px;
+}
+
+button {
+  background: var(--blue);
+  border: 0;
+  border-radius: 6px;
+  color: #ffffff;
+  cursor: pointer;
+  font: inherit;
+  min-height: 36px;
+  padding: 8px 12px;
+}
+
+button:disabled {
+  background: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.token-create-row {
+  grid-template-columns: minmax(180px, 1fr) auto;
+  margin: 12px 0;
+}
+
 .code-block {
   background: #101828;
   border-radius: 8px;

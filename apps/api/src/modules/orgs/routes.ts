@@ -2,6 +2,11 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { CheckRunStore } from "../../lib/store.js";
 import { toErrorResponse } from "../../lib/errors.js";
+import {
+  canManageMembers,
+  canReadOrg,
+  requireAuthenticated,
+} from "../../lib/authz.js";
 
 const createOrgSchema = z.object({
   name: z.string().min(1),
@@ -16,11 +21,35 @@ export async function registerOrgRoutes(
   app: FastifyInstance,
   store: CheckRunStore,
 ): Promise<void> {
-  app.get("/v1/orgs", async () => ({
-    organizations: await store.listOrganizations(),
-  }));
+  app.get("/v1/orgs", async (request, reply) => {
+    if (!requireAuthenticated(request, reply)) {
+      return;
+    }
+    const organizations = await store.listOrganizations();
+    if (request.authContext.actor_type === "development") {
+      return { organizations };
+    }
+    const allowed = new Set(
+      request.authContext.memberships.map((membership) => membership.org_id),
+    );
+    return {
+      organizations: organizations.filter((org) => allowed.has(org.org_id)),
+    };
+  });
 
   app.post("/v1/orgs", async (request, reply) => {
+    if (!requireAuthenticated(request, reply)) {
+      return;
+    }
+    if (request.authContext.actor_type !== "development") {
+      return reply.status(403).send(
+        toErrorResponse({
+          code: "FORBIDDEN",
+          message: "You do not have access to this resource.",
+          requestId: request.id,
+        }),
+      );
+    }
     const body = createOrgSchema.parse(request.body);
     const organization = await store.createOrganization({
       name: body.name,
@@ -32,6 +61,18 @@ export async function registerOrgRoutes(
   app.get<{ Params: { orgId: string } }>(
     "/v1/orgs/:orgId",
     async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (!canReadOrg(request.authContext, request.params.orgId)) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
       const organization = await store.getOrganization(request.params.orgId);
       if (!organization) {
         return reply.status(404).send(
@@ -43,6 +84,43 @@ export async function registerOrgRoutes(
         );
       }
       return { organization };
+    },
+  );
+
+  app.get<{ Params: { orgId: string } }>(
+    "/v1/orgs/:orgId/members",
+    async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (!canManageMembers(request.authContext, request.params.orgId)) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
+      const members = await store.listOrgMembers(request.params.orgId);
+      if (!members) {
+        return reply.status(404).send(
+          toErrorResponse({
+            code: "ORG_NOT_FOUND",
+            message: "Organization was not found or you do not have access.",
+            requestId: request.id,
+          }),
+        );
+      }
+      return {
+        members: members.map((member) => ({
+          id: member.id,
+          userId: member.user_id,
+          email: member.user?.email,
+          role: member.role,
+          createdAt: member.created_at,
+        })),
+      };
     },
   );
 }

@@ -36,6 +36,12 @@ func NewRootCommand() *cobra.Command {
 		newFixCommand(),
 		newSetupCommand(),
 		newLoginCommand(),
+		newLogoutCommand(),
+		newAuthCommand(),
+		newWhoamiCommand(),
+		newOrgsCommand(),
+		newProjectsCommand(),
+		newProjectCommand(),
 		newSyncCommand(),
 		newCICommand(),
 	)

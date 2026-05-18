@@ -10,6 +10,8 @@
     "format": "prettier --write .",
     "lint": "turbo run lint",
     "test": "turbo run test",
+    "test:integration": "pnpm --filter @devdoctor/api test:integration",
+    "test:postgres": "pnpm --filter @devdoctor/api test:integration",
     "typecheck": "turbo run typecheck",
     "go:test": "cd cli && go test ./...",
     "db:generate": "prisma generate --schema prisma/schema.prisma",

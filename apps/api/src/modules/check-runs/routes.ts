@@ -9,6 +9,12 @@ import {
 } from "@devdoctor/shared-types";
 import type { CheckRunStore } from "../../lib/store.js";
 import { toErrorResponse } from "../../lib/errors.js";
+import {
+  canReadProject,
+  canUploadCheckRun,
+  requireAuthenticated,
+} from "../../lib/authz.js";
+import { enforceRateLimit } from "../../lib/rate-limit.js";
 
 const evidenceSchema = z
   .object({
@@ -96,6 +102,20 @@ const checkRunSchema = z.object({
   ),
 });
 
+const querySchema = z.object({
+  provider_id: z.string().min(1).optional(),
+  status: z.enum(checkStatuses).optional(),
+  severity: z.enum(severities).optional(),
+  run_type: z.enum(["check", "setup", "ci_validate"]).optional(),
+  profile: z.string().min(1).optional(),
+  branch: z.string().min(1).optional(),
+  category: z.string().min(1).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  sort: z.enum(["created_at_asc", "created_at_desc"]).optional(),
+});
+
 const alwaysForbiddenSensitivity = new Set(["secret_value", "blocked"]);
 const sensitiveKeyPattern =
   /(^|[_\-.])(secret|token|password|passwd|credential|private[_\-.]?key|database[_\-.]?url|redis[_\-.]?url|dsn|api[_\-.]?key)($|[_\-.])/i;
@@ -124,6 +144,48 @@ export async function registerCheckRunRoutes(
   app.post<{ Params: { orgId: string; projectId: string } }>(
     "/v1/orgs/:orgId/projects/:projectId/check-runs",
     async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (
+        !enforceRateLimit(request, reply, {
+          bucket: "check-run-upload",
+          key: `${request.params.orgId}:${request.params.projectId}:${request.authContext.actor_id}`,
+          limit: 120,
+          windowMs: 60_000,
+        })
+      ) {
+        return;
+      }
+      if (
+        !canUploadCheckRun(
+          request.authContext,
+          request.params.orgId,
+          request.params.projectId,
+        )
+      ) {
+        await store.createAuditLog({
+          orgId: request.params.orgId,
+          projectId: request.params.projectId,
+          actorUserId:
+            request.authContext.actor_type === "user"
+              ? request.authContext.actor_id
+              : null,
+          actorType: request.authContext.actor_type,
+          actorId: request.authContext.actor_id,
+          authMethod: request.authContext.auth_method,
+          action: "access.forbidden",
+          targetType: "check_run",
+          metadata: { reason: "missing_check_run_write" },
+        });
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
       const payload = checkRunSchema.parse(request.body);
       const telemetryPolicy = payload.orgPolicy?.telemetry ?? {
         allowRawOutput: false,
@@ -165,23 +227,85 @@ export async function registerCheckRunRoutes(
           }),
         );
       }
+      await store.createAuditLog({
+        orgId: request.params.orgId,
+        projectId: request.params.projectId,
+        actorUserId:
+          request.authContext.actor_type === "user"
+            ? request.authContext.actor_id
+            : null,
+        actorType: request.authContext.actor_type,
+        actorId: request.authContext.actor_id,
+        authMethod: request.authContext.auth_method,
+        action: "check_run.uploaded",
+        targetType: "check_run",
+        targetId: result.checkRun.id,
+        metadata: {
+          runId: result.checkRun.run_id,
+          idempotent: result.idempotent,
+          tokenPrefix: request.authContext.token_prefix,
+        },
+      });
       return reply.status(result.idempotent ? 200 : 202).send(result);
     },
   );
 
-  app.get<{ Params: { orgId: string; projectId: string } }>(
+  app.get<{
+    Params: { orgId: string; projectId: string };
+    Querystring: Record<string, string | undefined>;
+  }>(
     "/v1/orgs/:orgId/projects/:projectId/check-runs",
-    async (request) => ({
-      checkRuns: await store.listCheckRuns(
-        request.params.orgId,
-        request.params.projectId,
-      ),
-    }),
+    async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (
+        !canReadProject(
+          request.authContext,
+          request.params.orgId,
+          request.params.projectId,
+        )
+      ) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
+      const query = querySchema.parse(request.query);
+      return {
+        checkRuns: await store.listCheckRuns(
+          request.params.orgId,
+          request.params.projectId,
+          toStoreQuery(query),
+        ),
+      };
+    },
   );
 
   app.get<{ Params: { orgId: string; projectId: string; runId: string } }>(
     "/v1/orgs/:orgId/projects/:projectId/check-runs/:runId",
     async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (
+        !canReadProject(
+          request.authContext,
+          request.params.orgId,
+          request.params.projectId,
+        )
+      ) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
       const run = await store.getCheckRun(
         request.params.orgId,
         request.params.projectId,
@@ -203,6 +327,18 @@ export async function registerCheckRunRoutes(
   app.get<{ Params: { orgId: string } }>(
     "/v1/orgs/:orgId/dashboard",
     async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (!canReadProject(request.authContext, request.params.orgId, "*")) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
       const dashboard = await store.orgDashboard(request.params.orgId);
       if (!dashboard) {
         return reply.status(404).send(
@@ -217,12 +353,35 @@ export async function registerCheckRunRoutes(
     },
   );
 
-  app.get<{ Params: { orgId: string; projectId: string } }>(
+  app.get<{
+    Params: { orgId: string; projectId: string };
+    Querystring: Record<string, string | undefined>;
+  }>(
     "/v1/orgs/:orgId/projects/:projectId/health",
     async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (
+        !canReadProject(
+          request.authContext,
+          request.params.orgId,
+          request.params.projectId,
+        )
+      ) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
+      const query = querySchema.parse(request.query);
       const health = await store.projectHealth(
         request.params.orgId,
         request.params.projectId,
+        toStoreQuery(query),
       );
       if (!health) {
         return reply.status(404).send(
@@ -237,12 +396,35 @@ export async function registerCheckRunRoutes(
     },
   );
 
-  app.get<{ Params: { orgId: string; projectId: string } }>(
+  app.get<{
+    Params: { orgId: string; projectId: string };
+    Querystring: Record<string, string | undefined>;
+  }>(
     "/v1/orgs/:orgId/projects/:projectId/top-failures",
     async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (
+        !canReadProject(
+          request.authContext,
+          request.params.orgId,
+          request.params.projectId,
+        )
+      ) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
+      const query = querySchema.parse(request.query);
       const failures = await store.projectTopFailures(
         request.params.orgId,
         request.params.projectId,
+        toStoreQuery(query),
       );
       if (!failures) {
         return reply.status(404).send(
@@ -260,6 +442,24 @@ export async function registerCheckRunRoutes(
   app.get<{ Params: { orgId: string; projectId: string } }>(
     "/v1/orgs/:orgId/projects/:projectId/stack",
     async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (
+        !canReadProject(
+          request.authContext,
+          request.params.orgId,
+          request.params.projectId,
+        )
+      ) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
       const stack = await store.projectStack(
         request.params.orgId,
         request.params.projectId,
@@ -276,4 +476,20 @@ export async function registerCheckRunRoutes(
       return { stack };
     },
   );
+}
+
+function toStoreQuery(query: z.infer<typeof querySchema>) {
+  return {
+    providerId: query.provider_id,
+    status: query.status,
+    severity: query.severity,
+    runType: query.run_type,
+    profile: query.profile,
+    branch: query.branch,
+    category: query.category,
+    from: query.from,
+    to: query.to,
+    limit: query.limit,
+    sort: query.sort,
+  };
 }

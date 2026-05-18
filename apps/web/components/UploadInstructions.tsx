@@ -17,7 +17,7 @@ export function UploadInstructions({
       <pre className="code-block">{`export DEVDOCTOR_API_URL=${apiBaseUrl()}
 export DEVDOCTOR_ORG_ID=${orgId}
 export DEVDOCTOR_PROJECT_ID=${projectId}
-export DEVDOCTOR_PROJECT_TOKEN=dev-local-token
+export DEVDOCTOR_PROJECT_TOKEN=ddp_...
 devdoctor check --upload`}</pre>
     </section>
   );

@@ -1,14 +1,18 @@
 import Fastify, { type FastifyInstance } from "fastify";
-import { authContextPlugin } from "./plugins/auth-context.js";
+import {
+  authContextPlugin,
+  type AuthMode,
+} from "./plugins/auth-context.js";
 import { registerOrgRoutes } from "./modules/orgs/routes.js";
 import { registerProjectRoutes } from "./modules/projects/routes.js";
 import { registerCheckRunRoutes } from "./modules/check-runs/routes.js";
 import { registerConfigValidationRoutes } from "./modules/config-validation/routes.js";
+import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { createDefaultStore, type CheckRunStore } from "./lib/store.js";
 import { toErrorResponse } from "./lib/errors.js";
 
 export async function createApp(
-  options: { store?: CheckRunStore } = {},
+  options: { store?: CheckRunStore; authMode?: AuthMode } = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
@@ -32,12 +36,12 @@ export async function createApp(
     void reply.header("x-request-id", request.id);
   });
 
-  await app.register(authContextPlugin);
+  await authContextPlugin(app, { store, authMode: options.authMode });
 
   app.get("/health", async () => ({ ok: true, service: "api" }));
   app.get("/ready", async () => ({
     ok: true,
-    dependencies: { db: "placeholder" },
+    dependencies: await store.readiness?.(),
   }));
   app.get("/openapi.json", async () => ({
     openapi: "3.1.0",
@@ -45,6 +49,7 @@ export async function createApp(
     paths: {},
   }));
 
+  await registerAuthRoutes(app, store);
   await registerOrgRoutes(app, store);
   await registerProjectRoutes(app, store);
   await registerCheckRunRoutes(app, store);

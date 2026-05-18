@@ -1,10 +1,13 @@
 import type { FastifyPluginAsync } from "fastify";
-
-export interface AuthContext {
-  actorId: string;
-  mode: "development" | "token";
-  orgIds: string[];
-}
+import {
+  anonymousAuthContext,
+  developmentAuthContext,
+  type AuthContext,
+  type Role,
+} from "../lib/authz.js";
+import type { CheckRunStore } from "../lib/store.js";
+import { hashToken } from "../lib/token-security.js";
+import { toErrorResponse } from "../lib/errors.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -12,12 +15,163 @@ declare module "fastify" {
   }
 }
 
-export const authContextPlugin: FastifyPluginAsync = async (app) => {
-  app.addHook("preHandler", async (request) => {
-    request.authContext = {
-      actorId: "dev-user",
-      mode: "development",
-      orgIds: ["*"],
-    };
+export type AuthMode = "disabled" | "development";
+
+export interface AuthContextPluginOptions {
+  store: CheckRunStore;
+  authMode?: AuthMode;
+}
+
+export const authContextPlugin: FastifyPluginAsync<
+  AuthContextPluginOptions
+> = async (app, options) => {
+  const authMode = resolveAuthMode(options.authMode);
+
+  app.addHook("preHandler", async (request, reply) => {
+    const bearer = bearerToken(request.headers.authorization);
+    if (!bearer) {
+      request.authContext =
+        authMode === "development"
+          ? developmentAuthContext(request.id)
+          : anonymousAuthContext(request.id);
+      return;
+    }
+
+    const tokenHash = hashToken(bearer);
+    const projectToken = await options.store.findProjectTokenByHash(tokenHash);
+    if (projectToken) {
+      if (projectToken.revoked_at || isExpired(projectToken.expires_at)) {
+        await auditAuthFailure(options.store, {
+          orgId: projectToken.org_id,
+          projectId: projectToken.project_id,
+          actorType: "project_token",
+          actorId: projectToken.id,
+          authMethod: "project_token",
+          reason: projectToken.revoked_at ? "revoked" : "expired",
+        });
+        void reply.status(401).send(
+          toErrorResponse({
+            code: "UNAUTHORIZED",
+            message: "Authentication is required.",
+            requestId: request.id,
+          }),
+        );
+        return;
+      }
+      await options.store.recordProjectTokenUse(projectToken.id);
+      request.authContext = {
+        actor_type: "project_token",
+        actor_id: projectToken.id,
+        org_id: projectToken.org_id,
+        project_id: projectToken.project_id,
+        scopes: projectToken.scopes,
+        request_id: request.id,
+        auth_method: "project_token",
+        memberships: [],
+        token_id: projectToken.id,
+        token_prefix: projectToken.prefix,
+      };
+      return;
+    }
+
+    const session = await options.store.findCliSessionByHash(tokenHash);
+    if (session) {
+      if (session.revoked_at || isExpired(session.expires_at)) {
+        void reply.status(401).send(
+          toErrorResponse({
+            code: "UNAUTHORIZED",
+            message: "Authentication is required.",
+            requestId: request.id,
+          }),
+        );
+        return;
+      }
+      const user = await options.store.getUser(session.user_id);
+      if (!user) {
+        void reply.status(401).send(
+          toErrorResponse({
+            code: "UNAUTHORIZED",
+            message: "Authentication is required.",
+            requestId: request.id,
+          }),
+        );
+        return;
+      }
+      const memberships = await options.store.listUserMemberships(user.id);
+      await options.store.recordCliSessionUse(session.id);
+      request.authContext = {
+        actor_type: "user",
+        actor_id: user.id,
+        scopes: session.scopes,
+        request_id: request.id,
+        auth_method: "cli_session",
+        memberships: memberships.map((membership) => ({
+          org_id: membership.org_id,
+          role: membership.role as Role,
+        })),
+        token_id: session.id,
+        token_prefix: session.prefix,
+      };
+      return;
+    }
+
+    void reply.status(401).send(
+      toErrorResponse({
+        code: "UNAUTHORIZED",
+        message: "Authentication is required.",
+        requestId: request.id,
+      }),
+    );
   });
 };
+
+function bearerToken(value: string | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+  const [scheme, token] = value.split(/\s+/, 2);
+  if (!scheme || scheme.toLowerCase() !== "bearer" || !token) {
+    return null;
+  }
+  return token.trim();
+}
+
+function isExpired(value: string | null | undefined): boolean {
+  return Boolean(value && Date.parse(value) <= Date.now());
+}
+
+function resolveAuthMode(option: AuthMode | undefined): AuthMode {
+  const mode = option ?? process.env.DEVDOCTOR_AUTH_MODE;
+  if (
+    mode === "development" &&
+    process.env.NODE_ENV === "production" &&
+    process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION !== "1"
+  ) {
+    return "disabled";
+  }
+  return mode === "development" ? "development" : "disabled";
+}
+
+async function auditAuthFailure(
+  store: CheckRunStore,
+  input: {
+    orgId: string;
+    projectId?: string | null;
+    actorType: string;
+    actorId?: string | null;
+    authMethod?: string | null;
+    reason: string;
+  },
+): Promise<void> {
+  await store.createAuditLog({
+    orgId: input.orgId,
+    projectId: input.projectId,
+    actorType: input.actorType,
+    actorId: input.actorId,
+    authMethod: input.authMethod,
+    action: "auth.failure",
+    targetType: "auth",
+    metadata: { reason: input.reason },
+  });
+}
+

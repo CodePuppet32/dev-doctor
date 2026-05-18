@@ -12,8 +12,8 @@ export function TopFailuresList({ failures }: { failures: TopFailure[] }) {
             <li key={`${failure.checkId}-${failure.providerId ?? "none"}`}>
               <strong>{failure.checkId}</strong>
               <span>
-                {failure.count} recent failure{failure.count === 1 ? "" : "s"} ·{" "}
-                {failure.providerId ?? "unattributed"} · {failure.severity}
+                {failure.count} recent failure{failure.count === 1 ? "" : "s"}{" "}
+                - {failure.providerId ?? "unattributed"} - {failure.severity}
               </span>
               <p>{failure.recommendation}</p>
             </li>
@@ -23,3 +23,4 @@ export function TopFailuresList({ failures }: { failures: TopFailure[] }) {
     </section>
   );
 }
+

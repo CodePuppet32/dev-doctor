@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	cliauth "github.com/devdoctor/devdoctor/cli/internal/auth"
 	"github.com/devdoctor/devdoctor/cli/internal/config"
 	coretelemetry "github.com/devdoctor/devdoctor/cli/internal/core/telemetry"
 	"github.com/devdoctor/devdoctor/cli/internal/engine"
@@ -27,6 +28,7 @@ type Settings struct {
 	SkipReason  string
 	BaseURL     string
 	Token       string
+	TokenSource string
 	OrgID       string
 	ProjectID   string
 	ProjectSlug string
@@ -117,14 +119,33 @@ func ResolveSettings(cfg config.Config, explicitUpload bool, noUpload bool) Sett
 		return Settings{SkipReason: "--no-upload"}
 	}
 	token := os.Getenv("DEVDOCTOR_PROJECT_TOKEN")
+	tokenSource := ""
+	session, _ := cliauth.LoadDefaultSession()
+	if token != "" {
+		tokenSource = "project token env var"
+	} else if session.Token != "" {
+		token = session.Token
+		tokenSource = "user login"
+	}
 	enabled := explicitUpload || cfg.Reporting.UploadResults || token != ""
 	if !enabled {
 		return Settings{SkipReason: "disabled by config"}
 	}
-	baseURL := firstNonEmpty(os.Getenv("DEVDOCTOR_API_URL"), cfg.Reporting.APIURL, "http://localhost:4000")
-	orgID := firstNonEmpty(os.Getenv("DEVDOCTOR_ORG_ID"), cfg.Reporting.OrgID)
-	projectID := firstNonEmpty(os.Getenv("DEVDOCTOR_PROJECT_ID"), cfg.Reporting.ProjectID)
+	baseURL := firstNonEmpty(os.Getenv("DEVDOCTOR_API_URL"), cfg.Reporting.APIURL, session.APIURL, "http://localhost:4000")
+	orgID := firstNonEmpty(os.Getenv("DEVDOCTOR_ORG_ID"), cfg.Reporting.OrgID, session.LinkedOrgID)
+	projectID := firstNonEmpty(os.Getenv("DEVDOCTOR_PROJECT_ID"), cfg.Reporting.ProjectID, session.LinkedProjectID)
 	projectSlug := firstNonEmpty(os.Getenv("DEVDOCTOR_PROJECT_SLUG"), cfg.Reporting.ProjectSlug, slugify(cfg.Project.Name))
+	if token == "" {
+		return Settings{
+			Enabled:     false,
+			Explicit:    explicitUpload,
+			SkipReason:  "no auth/token",
+			BaseURL:     baseURL,
+			OrgID:       orgID,
+			ProjectID:   projectID,
+			ProjectSlug: projectSlug,
+		}
+	}
 	if orgID == "" || projectID == "" {
 		return Settings{
 			Enabled:     false,
@@ -132,6 +153,7 @@ func ResolveSettings(cfg config.Config, explicitUpload bool, noUpload bool) Sett
 			SkipReason:  "missing org/project scope",
 			BaseURL:     baseURL,
 			Token:       token,
+			TokenSource: tokenSource,
 			OrgID:       orgID,
 			ProjectID:   projectID,
 			ProjectSlug: projectSlug,
@@ -142,6 +164,7 @@ func ResolveSettings(cfg config.Config, explicitUpload bool, noUpload bool) Sett
 		Explicit:    explicitUpload,
 		BaseURL:     baseURL,
 		Token:       token,
+		TokenSource: tokenSource,
 		OrgID:       orgID,
 		ProjectID:   projectID,
 		ProjectSlug: projectSlug,

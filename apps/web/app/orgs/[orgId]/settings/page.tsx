@@ -19,15 +19,15 @@ export default function SettingsPage({
           blocked evidence are never displayed here.
         </p>
         <p className="muted">
-          Development uploads use DEVDOCTOR_PROJECT_TOKEN with org/project
-          scope. OAuth/device login remains future work.
+          Beta uploads use scoped project tokens or CLI device login with
+          org/project authorization.
         </p>
       </section>
       <section className="card" style={{ marginTop: 16 }}>
         <h3>Project Token</h3>
         <p className="muted">
           Create a local demo token through the seed script or use a temporary
-          DEVDOCTOR_PROJECT_TOKEN value for local MVP demos.
+          DEVDOCTOR_PROJECT_TOKEN value for local beta demos.
         </p>
       </section>
     </>

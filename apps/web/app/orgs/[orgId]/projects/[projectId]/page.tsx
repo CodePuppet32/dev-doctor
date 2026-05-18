@@ -31,7 +31,11 @@ export default async function ProjectDetailPage({
       <p className="page-subtitle">
         Org {params.orgId} setup checks, trends, and current failure profile.
       </p>
-      <StackBadges stacks={health?.stackTags ?? []} />
+      <StackBadges
+        stacks={health?.stackTags ?? []}
+        orgId={params.orgId}
+        projectId={params.projectId}
+      />
       <div className="grid">
         <ProjectHealthCard
           label="Setup health"
@@ -46,9 +50,9 @@ export default async function ProjectDetailPage({
         />
         <ProjectHealthCard
           label="Time to green"
-          value="Future metric"
+          value="Not enough data"
           status="unknown"
-          detail="Will measure elapsed time from first failing run to next passing run once enough history exists."
+          detail="Defined for beta; shown only when enough privacy-safe history exists."
         />
       </div>
       <CheckRunTable

@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { createHmac } from "node:crypto";
 
 const prisma = new PrismaClient();
 
@@ -8,6 +9,8 @@ export const demoProjectIds = {
   fastapi: "00000000-0000-4000-8000-000000000102",
   django: "00000000-0000-4000-8000-000000000103",
 };
+export const demoProjectToken =
+  "ddp_local_demo_token_please_rotate_1234567890abcdef";
 
 async function main() {
   await prisma.organization.upsert({
@@ -32,6 +35,23 @@ async function main() {
       update: {},
     });
   }
+
+  await prisma.projectToken.upsert({
+    where: { token_hash: hashToken(demoProjectToken) },
+    create: {
+      org_id: demoOrgId,
+      project_id: demoProjectIds.nodeDocker,
+      name: "local demo upload",
+      token_hash: hashToken(demoProjectToken),
+      prefix: demoProjectToken.slice(0, 12),
+      last_four: demoProjectToken.slice(-4),
+      scopes: ["check_run:write", "project:read", "project:health:read"],
+    },
+    update: {
+      revoked_at: null,
+      scopes: ["check_run:write", "project:read", "project:health:read"],
+    },
+  });
 
   await seedRun(demoProjectIds.nodeDocker, "node-docker-compose", {
     providers: [
@@ -83,7 +103,7 @@ async function main() {
       {
         orgId: demoOrgId,
         projects: demoProjectIds,
-        token: "dev-local-token",
+        projectToken: demoProjectToken,
       },
       null,
       2,
@@ -196,6 +216,15 @@ function result(
     severity,
     message: `${checkId} ${status}`,
   };
+}
+
+function hashToken(token: string): string {
+  return createHmac(
+    "sha256",
+    process.env.TOKEN_HASH_SECRET ?? "devdoctor-local-beta-token-hash-secret",
+  )
+    .update(token)
+    .digest("hex");
 }
 
 main()
