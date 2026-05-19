@@ -1,0 +1,39 @@
+name: Release dry run
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.22"
+  DEVDOCTOR_RELEASE_CHANNEL: beta
+
+jobs:
+  cli-artifacts:
+    name: CLI artifact dry run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: cli/go.sum
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.5.0
+          args: release --snapshot --clean --skip=publish
+
+      - name: Verify artifact names and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f dist/checksums.txt
+          ls dist/*Darwin* dist/*Linux* dist/*Windows*
+          grep -E "devdoctor_.*(Darwin|Linux|Windows).*" dist/checksums.txt

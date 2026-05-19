@@ -345,6 +345,7 @@ model AuditLog {
   target_type String
   target_id   String?
   metadata    Json
+  request_id  String?
   created_at  DateTime     @default(now())
   org         Organization @relation(fields: [org_id], references: [org_id], onDelete: Cascade)
 

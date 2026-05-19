@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"github.com/devdoctor/devdoctor/cli/internal/version"
 	"github.com/spf13/cobra"
 )
 
@@ -27,10 +28,14 @@ func NewRootCommand() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "devdoctor",
 		Short:         "Local-first developer environment health checks",
+		Version:       version.Short(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.SetVersionTemplate("{{.Version}}\n")
 	root.AddCommand(
+		newVersionCommand(),
+		newDoctorCommand(),
 		newInitCommand(),
 		newCheckCommand(),
 		newFixCommand(),

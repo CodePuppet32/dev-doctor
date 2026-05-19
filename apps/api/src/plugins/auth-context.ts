@@ -8,6 +8,7 @@ import {
 import type { CheckRunStore } from "../lib/store.js";
 import { hashToken } from "../lib/token-security.js";
 import { toErrorResponse } from "../lib/errors.js";
+import { enforceRateLimit } from "../lib/rate-limit.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -34,6 +35,21 @@ export const authContextPlugin: FastifyPluginAsync<
         authMode === "development"
           ? developmentAuthContext(request.id)
           : anonymousAuthContext(request.id);
+      if (
+        authMode === "development" &&
+        process.env.DEVDOCTOR_AUDIT_DEVELOPMENT_AUTH_ORG_ID
+      ) {
+        await options.store.createAuditLog({
+          orgId: process.env.DEVDOCTOR_AUDIT_DEVELOPMENT_AUTH_ORG_ID,
+          actorType: "development",
+          actorId: "dev-user",
+          authMethod: "development",
+          action: "development_auth.used",
+          targetType: "auth",
+          metadata: {},
+          requestId: request.id,
+        });
+      }
       return;
     }
 
@@ -48,6 +64,7 @@ export const authContextPlugin: FastifyPluginAsync<
           actorId: projectToken.id,
           authMethod: "project_token",
           reason: projectToken.revoked_at ? "revoked" : "expired",
+          requestId: request.id,
         });
         void reply.status(401).send(
           toErrorResponse({
@@ -115,6 +132,15 @@ export const authContextPlugin: FastifyPluginAsync<
       return;
     }
 
+    if (
+      !enforceRateLimit(request, reply, {
+        bucket: "auth-token-failure",
+        limit: 60,
+        windowMs: 60_000,
+      })
+    ) {
+      return;
+    }
     void reply.status(401).send(
       toErrorResponse({
         code: "UNAUTHORIZED",
@@ -161,6 +187,7 @@ async function auditAuthFailure(
     actorId?: string | null;
     authMethod?: string | null;
     reason: string;
+    requestId?: string | null;
   },
 ): Promise<void> {
   await store.createAuditLog({
@@ -172,5 +199,6 @@ async function auditAuthFailure(
     action: "auth.failure",
     targetType: "auth",
     metadata: { reason: input.reason },
+    requestId: input.requestId,
   });
 }

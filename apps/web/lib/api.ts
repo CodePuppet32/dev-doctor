@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+
 export interface Project {
   id: string;
   name: string;
@@ -77,7 +79,13 @@ const baseUrl = (
 
 export async function apiGet<T>(path: string): Promise<T | null> {
   try {
-    const response = await fetch(`${baseUrl}${path}`, { cache: "no-store" });
+    const sessionToken = cookies().get(sessionCookieName())?.value;
+    const response = await fetch(`${baseUrl}${path}`, {
+      cache: "no-store",
+      headers: sessionToken
+        ? { authorization: `Bearer ${sessionToken}` }
+        : undefined,
+    });
     if (!response.ok) {
       return null;
     }
@@ -89,6 +97,23 @@ export async function apiGet<T>(path: string): Promise<T | null> {
 
 export function apiBaseUrl(): string {
   return baseUrl;
+}
+
+export interface AuditLog {
+  id: string;
+  projectId?: string | null;
+  actorType: string;
+  actorId?: string | null;
+  authMethod?: string | null;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  requestId?: string | null;
+  createdAt: string;
+}
+
+export function sessionCookieName(): string {
+  return "devdoctor_session";
 }
 
 export function appendQuery(

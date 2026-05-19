@@ -37,11 +37,19 @@ Development auth is disabled by default. Enable it only for local beta:
 DEVDOCTOR_AUTH_MODE=development
 ```
 
-If `NODE_ENV=production`, development auth is ignored unless `DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION=1` is set.
+If `NODE_ENV=production`, the API refuses startup with development auth unless `DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION=1` is set.
+
+## Browser Beta Login
+
+The dashboard has invite-code beta login at `/login`. The API endpoint is `POST /v1/auth/beta/login` and requires:
+
+- `DEVDOCTOR_BETA_INVITE_CODE`
+- `DEVDOCTOR_BETA_ORG_ID` unless an org ID is submitted
+
+Successful browser login creates a hashed `ddc_` session in the existing CLI session table and the web app stores the returned token in an HTTP-only `SameSite=Lax` cookie. Dashboard token-management writes go through same-origin Next route handlers that attach the bearer token server-side and reject cross-origin mutation attempts.
 
 ## Production TODOs
 
 - Replace local beta approval with an OAuth/OIDC provider.
 - Add refresh-token rotation if longer CLI sessions are needed.
-- Add browser session cookies for the dashboard.
 - Add stronger distributed rate limits for auth endpoints.

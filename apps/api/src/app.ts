@@ -7,10 +7,13 @@ import { registerConfigValidationRoutes } from "./modules/config-validation/rout
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { createDefaultStore, type CheckRunStore } from "./lib/store.js";
 import { toErrorResponse } from "./lib/errors.js";
+import { assertProductionAuthSafety, assertProductionEnv } from "./lib/ops.js";
 
 export async function createApp(
   options: { store?: CheckRunStore; authMode?: AuthMode } = {},
 ): Promise<FastifyInstance> {
+  assertProductionAuthSafety(options.authMode);
+  assertProductionEnv();
   const app = Fastify({
     logger: false,
     genReqId: (request) =>
@@ -36,10 +39,20 @@ export async function createApp(
   await authContextPlugin(app, { store, authMode: options.authMode });
 
   app.get("/health", async () => ({ ok: true, service: "api" }));
-  app.get("/ready", async () => ({
-    ok: true,
-    dependencies: await store.readiness?.(),
-  }));
+  app.get("/ready", async (_request, reply) => {
+    try {
+      return {
+        ok: true,
+        dependencies: await store.readiness?.(),
+      };
+    } catch (error) {
+      return reply.status(503).send({
+        ok: false,
+        dependencies: { persistence: "unavailable" },
+        error: error instanceof Error ? error.message : "readiness failed",
+      });
+    }
+  });
   app.get("/openapi.json", async () => ({
     openapi: "3.1.0",
     info: { title: "DevDoctor API", version: "0.1.0" },

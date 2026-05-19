@@ -18,9 +18,8 @@ import (
 	coretelemetry "github.com/devdoctor/devdoctor/cli/internal/core/telemetry"
 	"github.com/devdoctor/devdoctor/cli/internal/engine"
 	"github.com/devdoctor/devdoctor/cli/internal/providers"
+	"github.com/devdoctor/devdoctor/cli/internal/version"
 )
-
-const CLIVersion = "0.1.0"
 
 type Settings struct {
 	Enabled     bool
@@ -246,7 +245,7 @@ func BuildPayload(settings Settings, opts BuildOptions) Payload {
 			"error":          opts.Result.Summary.Error,
 			"not_applicable": opts.Result.Summary.NotApplicable,
 		},
-		CLIVersion:  CLIVersion,
+		CLIVersion:  version.Current().Version,
 		OS:          runtime.GOOS,
 		Arch:        runtime.GOARCH,
 		CommitSHA:   commit,

@@ -107,6 +107,7 @@ export interface AuditLogRecord {
   target_type: string;
   target_id?: string | null;
   metadata: Record<string, unknown>;
+  request_id?: string | null;
   created_at: string;
 }
 
@@ -271,6 +272,7 @@ export interface CheckRunStore {
     targetType: string;
     targetId?: string | null;
     metadata?: Record<string, unknown>;
+    requestId?: string | null;
   }): Promise<AuditLogRecord | null>;
   listAuditLogs(orgId: string): Promise<AuditLogRecord[] | null>;
   createCheckRun(
@@ -307,14 +309,34 @@ export interface CheckRunStore {
 export type MemoryStore = CheckRunStore;
 
 export function createDefaultStore(): CheckRunStore {
-  if (
-    process.env.NODE_ENV === "test" ||
-    process.env.DEVDOCTOR_API_STORE === "memory"
-  ) {
+  const storeMode =
+    process.env.DEVDOCTOR_STORE ?? process.env.DEVDOCTOR_API_STORE;
+  const requiresPersistence =
+    process.env.NODE_ENV === "production" ||
+    process.env.DEVDOCTOR_REQUIRE_PERSISTENCE === "true" ||
+    process.env.DEVDOCTOR_HOSTED_BETA === "true";
+
+  if (process.env.NODE_ENV === "test") {
     return createMemoryStore();
   }
-  if (!process.env.DATABASE_URL) {
+  if (storeMode === "memory") {
+    if (requiresPersistence) {
+      throw new Error(
+        "Refusing to use the memory store when persistence is required.",
+      );
+    }
+    console.warn(
+      "DevDoctor API is using the in-memory store. Data, tokens, and audit logs will be lost on restart.",
+    );
     return createMemoryStore();
+  }
+  if (storeMode && storeMode !== "prisma") {
+    throw new Error(`Unsupported DEVDOCTOR_STORE value: ${storeMode}`);
+  }
+  if (!process.env.DATABASE_URL) {
+    throw new Error(
+      "DATABASE_URL is required unless NODE_ENV=test or DEVDOCTOR_STORE=memory is explicitly set outside production.",
+    );
   }
   return createPrismaStore();
 }
@@ -725,6 +747,7 @@ class InMemoryStore implements CheckRunStore {
     targetType: string;
     targetId?: string | null;
     metadata?: Record<string, unknown>;
+    requestId?: string | null;
   }): Promise<AuditLogRecord | null> {
     if (!(await this.getOrganization(input.orgId))) {
       return null;
@@ -741,6 +764,7 @@ class InMemoryStore implements CheckRunStore {
       target_type: input.targetType,
       target_id: input.targetId ?? null,
       metadata: input.metadata ?? {},
+      request_id: input.requestId ?? null,
       created_at: nowIso(),
     };
     this.auditLogs.set(record.id, record);
@@ -1260,6 +1284,7 @@ class PrismaStore implements CheckRunStore {
     targetType: string;
     targetId?: string | null;
     metadata?: Record<string, unknown>;
+    requestId?: string | null;
   }): Promise<AuditLogRecord | null> {
     if (!(await this.getOrganization(input.orgId))) {
       return null;
@@ -1276,6 +1301,7 @@ class PrismaStore implements CheckRunStore {
         target_type: input.targetType,
         target_id: input.targetId ?? null,
         metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+        request_id: input.requestId ?? null,
       },
     });
     return toAuditLogRecord(row);
@@ -1433,7 +1459,9 @@ class PrismaStore implements CheckRunStore {
       where: {
         org_id: orgId,
         project_id: projectId,
-        OR: [{ id: runId }, { run_id: runId }],
+        OR: isUuid(runId)
+          ? [{ id: runId }, { run_id: runId }]
+          : [{ run_id: runId }],
       },
       include: { results: true },
     });
@@ -1768,6 +1796,7 @@ function toAuditLogRecord(row: {
   target_type: string;
   target_id: string | null;
   metadata: Prisma.JsonValue;
+  request_id: string | null;
   created_at: Date;
 }): AuditLogRecord {
   return {
@@ -1782,6 +1811,7 @@ function toAuditLogRecord(row: {
     target_type: row.target_type,
     target_id: row.target_id,
     metadata: jsonUnknownRecord(row.metadata),
+    request_id: row.request_id,
     created_at: row.created_at.toISOString(),
   };
 }
@@ -1927,6 +1957,12 @@ function jsonUnknownRecord(
 
 function unique(values: string[]): string[] {
   return Array.from(new Set(values)).sort();
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
 }
 
 function categoryFromCheckId(checkId: string): string {

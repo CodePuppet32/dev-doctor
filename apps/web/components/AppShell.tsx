@@ -1,18 +1,53 @@
 import Link from "next/link";
+import { apiGet } from "@/lib/api";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+interface WhoamiResponse {
+  user: { email: string } | null;
+  actor: {
+    actor_type: string;
+    memberships: Array<{ org_id: string; role: string }>;
+  };
+}
+
+export async function AppShell({ children }: { children: React.ReactNode }) {
   const demoOrgId =
     process.env.DEVDOCTOR_DEMO_ORG_ID ?? "00000000-0000-4000-8000-000000000001";
+  const me = await apiGet<WhoamiResponse>("/v1/auth/whoami");
+  const orgId = me?.actor.memberships[0]?.org_id ?? demoOrgId;
   return (
     <main className="shell">
       <aside className="sidebar">
         <h1>DevDoctor</h1>
         <nav>
           <Link href="/">Overview</Link>
-          <Link href={`/orgs/${demoOrgId}`}>Org Dashboard</Link>
-          <Link href={`/orgs/${demoOrgId}/projects`}>Projects</Link>
-          <Link href={`/orgs/${demoOrgId}/settings`}>Settings</Link>
+          <Link href={`/orgs/${orgId}`}>Org Dashboard</Link>
+          <Link href={`/orgs/${orgId}/projects`}>Projects</Link>
+          <Link href={`/orgs/${orgId}/settings`}>Settings</Link>
         </nav>
+        <div className="session-panel">
+          {me?.user ? (
+            <>
+              <p>{me.user.email}</p>
+              {me.actor.memberships.length > 1 ? (
+                <div className="org-switcher">
+                  {me.actor.memberships.map((membership) => (
+                    <Link
+                      key={membership.org_id}
+                      href={`/orgs/${membership.org_id}`}
+                    >
+                      {membership.org_id}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+              <form method="post" action="/api/logout">
+                <button type="submit">Logout</button>
+              </form>
+            </>
+          ) : (
+            <Link href="/login">Login</Link>
+          )}
+        </div>
       </aside>
       <section className="content">{children}</section>
     </main>

@@ -71,16 +71,6 @@ const checkRunSchema = z.object({
   commitSha: z.string().min(1).optional(),
   branch: z.string().min(1).optional(),
   durationMs: z.number().int().nonnegative().optional(),
-  orgPolicy: z
-    .object({
-      telemetry: z
-        .object({
-          allowRawOutput: z.boolean().default(false),
-          allowSensitiveKeyNames: z.boolean().default(false),
-        })
-        .default({ allowRawOutput: false, allowSensitiveKeyNames: false }),
-    })
-    .optional(),
   startedAt: z.string().datetime(),
   completedAt: z.string().datetime(),
   results: z.array(
@@ -117,6 +107,12 @@ const querySchema = z.object({
 });
 
 const alwaysForbiddenSensitivity = new Set(["secret_value", "blocked"]);
+const strictBetaTelemetryPolicy = {
+  allowRawOutput: false,
+  allowSensitiveKeyNames: false,
+  allowLocalMachineMetadata: false,
+  allowDeveloperIdentifier: false,
+};
 const sensitiveKeyPattern =
   /(^|[_\-.])(secret|token|password|passwd|credential|private[_\-.]?key|database[_\-.]?url|redis[_\-.]?url|dsn|api[_\-.]?key)($|[_\-.])/i;
 const dsnPattern =
@@ -177,6 +173,7 @@ export async function registerCheckRunRoutes(
           action: "access.forbidden",
           targetType: "check_run",
           metadata: { reason: "missing_check_run_write" },
+          requestId: request.id,
         });
         return reply.status(403).send(
           toErrorResponse({
@@ -187,10 +184,7 @@ export async function registerCheckRunRoutes(
         );
       }
       const payload = checkRunSchema.parse(request.body);
-      const telemetryPolicy = payload.orgPolicy?.telemetry ?? {
-        allowRawOutput: false,
-        allowSensitiveKeyNames: false,
-      };
+      const telemetryPolicy = strictBetaTelemetryPolicy;
       for (const result of payload.results) {
         for (const evidence of result.evidence) {
           if (
@@ -199,6 +193,10 @@ export async function registerCheckRunRoutes(
               !telemetryPolicy.allowRawOutput) ||
             (evidence.sensitivity === "sensitive_key_name" &&
               !telemetryPolicy.allowSensitiveKeyNames) ||
+            (evidence.sensitivity === "local_machine_metadata" &&
+              !telemetryPolicy.allowLocalMachineMetadata) ||
+            (evidence.sensitivity === "developer_identifier" &&
+              !telemetryPolicy.allowDeveloperIdentifier) ||
             containsForbiddenEvidenceValue(evidence.key, evidence.value)
           ) {
             return reply.status(400).send(
@@ -245,7 +243,28 @@ export async function registerCheckRunRoutes(
           idempotent: result.idempotent,
           tokenPrefix: request.authContext.token_prefix,
         },
+        requestId: request.id,
       });
+      if (
+        request.authContext.actor_type === "project_token" &&
+        request.authContext.token_id
+      ) {
+        await store.createAuditLog({
+          orgId: request.params.orgId,
+          projectId: request.params.projectId,
+          actorType: "project_token",
+          actorId: request.authContext.token_id,
+          authMethod: "project_token",
+          action: "project_token.used_for_upload",
+          targetType: "project_token",
+          targetId: request.authContext.token_id,
+          metadata: {
+            runId: result.checkRun.run_id,
+            tokenPrefix: request.authContext.token_prefix,
+          },
+          requestId: request.id,
+        });
+      }
       return reply.status(result.idempotent ? 200 : 202).send(result);
     },
   );

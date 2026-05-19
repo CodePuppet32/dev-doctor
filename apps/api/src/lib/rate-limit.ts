@@ -29,6 +29,11 @@ export function enforceRateLimit(
   if (current.count <= input.limit) {
     return true;
   }
+  const retryAfterSeconds = Math.max(
+    1,
+    Math.ceil((current.resetAt - now) / 1000),
+  );
+  void reply.header("retry-after", String(retryAfterSeconds));
   void reply.status(429).send(
     toErrorResponse({
       code: "RATE_LIMITED",

@@ -3,10 +3,6 @@
 import { useEffect, useState } from "react";
 import type { ProjectToken } from "@/lib/api";
 
-const apiBase = (
-  process.env.NEXT_PUBLIC_DEVDOCTOR_API_URL ?? "http://localhost:4000"
-).replace(/\/$/, "");
-
 export function ProjectTokenManager({
   orgId,
   projectId,
@@ -141,7 +137,7 @@ export function ProjectTokenManager({
   );
 
   function tokenUrl() {
-    return `${apiBase}/v1/orgs/${encodeURIComponent(
+    return `/api/orgs/${encodeURIComponent(
       orgId,
     )}/projects/${encodeURIComponent(projectId)}/tokens`;
   }

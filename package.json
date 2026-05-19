@@ -9,14 +9,24 @@
     "dev": "turbo run dev --parallel",
     "format": "prettier --write .",
     "lint": "turbo run lint",
+    "prettier:check": "prettier --check .",
     "test": "turbo run test",
-    "test:integration": "pnpm --filter @devdoctor/api test:integration",
-    "test:postgres": "pnpm --filter @devdoctor/api test:integration",
+    "test:integration": "node scripts/run-postgres-tests.mjs",
+    "test:postgres": "node scripts/run-postgres-tests.mjs",
     "typecheck": "turbo run typecheck",
     "go:test": "cd cli && go test ./...",
+    "cli:build": "node scripts/build-cli.mjs",
+    "release:cli:dry-run": "node scripts/release-cli-dry-run.mjs",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:test:up": "node scripts/db-test.mjs up",
+    "db:test:migrate": "node scripts/db-test.mjs migrate",
+    "db:test:reset": "node scripts/db-test.mjs reset",
+    "prisma:validate": "node scripts/prisma-validate.mjs",
+    "validate": "pnpm validate:local",
+    "validate:local": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm prettier:check && pnpm prisma:validate",
+    "validate:ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm prettier:check && pnpm prisma:validate"
   },
   "dependencies": {
     "@prisma/client": "6.19.0"

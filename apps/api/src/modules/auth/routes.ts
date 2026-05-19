@@ -31,6 +31,13 @@ const deviceApproveSchema = z.object({
   email: z.string().email().optional(),
 });
 
+const betaLoginSchema = z.object({
+  email: z.string().email(),
+  inviteCode: z.string().min(1),
+  orgId: z.string().min(1).optional(),
+  displayName: z.string().min(1).optional(),
+});
+
 export async function registerAuthRoutes(
   app: FastifyInstance,
   store: CheckRunStore,
@@ -57,6 +64,18 @@ export async function registerAuthRoutes(
       expiresAt,
       intervalSeconds: devicePollIntervalSeconds,
     });
+    if (process.env.DEVDOCTOR_AUDIT_DEVICE_START_ORG_ID) {
+      await store.createAuditLog({
+        orgId: process.env.DEVDOCTOR_AUDIT_DEVICE_START_ORG_ID,
+        actorType: "anonymous",
+        actorId: "anonymous",
+        authMethod: "none",
+        action: "device_code.created",
+        targetType: "cli_device_code",
+        metadata: { userCodePrefix: userCode.slice(0, 4) },
+        requestId: request.id,
+      });
+    }
     const verificationUri = `${webUrl()}/auth/device`;
     return reply.status(201).send({
       device_code: deviceCode,
@@ -151,6 +170,19 @@ export async function registerAuthRoutes(
         targetType: "cli_session",
         targetId: session.id,
         metadata: { tokenPrefix: session.prefix },
+        requestId: request.id,
+      });
+      await store.createAuditLog({
+        orgId: record.org_id,
+        actorUserId: record.user_id,
+        actorType: "user",
+        actorId: record.user_id,
+        authMethod: "device_flow",
+        action: "cli_session.created",
+        targetType: "cli_session",
+        targetId: session.id,
+        metadata: { tokenPrefix: session.prefix },
+        requestId: request.id,
       });
     }
     return {
@@ -164,6 +196,16 @@ export async function registerAuthRoutes(
 
   app.post("/v1/auth/device/approve", async (request, reply) => {
     if (!requireAuthenticated(request, reply)) {
+      return;
+    }
+    if (
+      !enforceRateLimit(request, reply, {
+        bucket: "auth-device-approve",
+        key: request.authContext.actor_id,
+        limit: 30,
+        windowMs: 60_000,
+      })
+    ) {
       return;
     }
     const body = deviceApproveSchema.parse(request.body);
@@ -241,9 +283,99 @@ export async function registerAuthRoutes(
         targetType: "cli_device_code",
         targetId: approved.id,
         metadata: { userCodePrefix: approved.user_code_prefix },
+        requestId: request.id,
       });
     }
     return { status: "approved" };
+  });
+
+  app.post("/v1/auth/beta/login", async (request, reply) => {
+    if (
+      !enforceRateLimit(request, reply, {
+        bucket: "auth-beta-login",
+        limit: 20,
+        windowMs: 60_000,
+      })
+    ) {
+      return;
+    }
+    const configuredInvite = process.env.DEVDOCTOR_BETA_INVITE_CODE;
+    if (!configuredInvite) {
+      return reply.status(404).send(
+        toErrorResponse({
+          code: "BETA_LOGIN_DISABLED",
+          message: "Beta browser login is not enabled for this deployment.",
+          requestId: request.id,
+        }),
+      );
+    }
+    const body = betaLoginSchema.parse(request.body);
+    if (body.inviteCode !== configuredInvite) {
+      return reply.status(401).send(
+        toErrorResponse({
+          code: "UNAUTHORIZED",
+          message: "Authentication is required.",
+          requestId: request.id,
+        }),
+      );
+    }
+    const orgId = body.orgId ?? process.env.DEVDOCTOR_BETA_ORG_ID;
+    if (!orgId || !(await store.getOrganization(orgId))) {
+      return reply.status(400).send(
+        toErrorResponse({
+          code: "BETA_ORG_REQUIRED",
+          message: "A seeded beta organization is required before login.",
+          requestId: request.id,
+        }),
+      );
+    }
+    const user = await store.upsertUserByEmail({
+      email: body.email,
+      displayName: body.displayName,
+    });
+    const role = betaDefaultRole();
+    await store.upsertMembership({ orgId, userId: user.id, role });
+    const token = generateCliToken();
+    const session = await store.createCliSession({
+      userId: user.id,
+      tokenHash: hashToken(token),
+      prefix: tokenPrefix(token),
+      scopes: ["dashboard:read", "check_run:write", "project:read"],
+      expiresAt: new Date(
+        Date.now() + cliSessionExpiresInSeconds * 1000,
+      ).toISOString(),
+    });
+    await store.createAuditLog({
+      orgId,
+      actorUserId: user.id,
+      actorType: "user",
+      actorId: user.id,
+      authMethod: "cli_session",
+      action: "login",
+      targetType: "browser_session",
+      targetId: session.id,
+      metadata: { tokenPrefix: session.prefix, role },
+      requestId: request.id,
+    });
+    await store.createAuditLog({
+      orgId,
+      actorUserId: user.id,
+      actorType: "user",
+      actorId: user.id,
+      authMethod: "cli_session",
+      action: "browser_session.created",
+      targetType: "browser_session",
+      targetId: session.id,
+      metadata: { tokenPrefix: session.prefix, role },
+      requestId: request.id,
+    });
+    return {
+      access_token: token,
+      token_type: "Bearer",
+      expires_in: cliSessionExpiresInSeconds,
+      user: { id: user.id, email: user.email, displayName: user.display_name },
+      memberships: [{ org_id: orgId, role }],
+    };
   });
 
   app.post("/v1/auth/logout", async (request, reply) => {
@@ -266,6 +398,7 @@ export async function registerAuthRoutes(
           targetType: "cli_session",
           targetId: request.authContext.token_id,
           metadata: {},
+          requestId: request.id,
         });
       }
     }
@@ -332,4 +465,23 @@ async function approvingUser(
     });
   }
   return null;
+}
+
+function betaDefaultRole():
+  | "owner"
+  | "admin"
+  | "maintainer"
+  | "developer"
+  | "viewer" {
+  const role = process.env.DEVDOCTOR_BETA_DEFAULT_ROLE;
+  if (
+    role === "owner" ||
+    role === "admin" ||
+    role === "maintainer" ||
+    role === "developer" ||
+    role === "viewer"
+  ) {
+    return role;
+  }
+  return "maintainer";
 }

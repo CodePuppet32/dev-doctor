@@ -1,0 +1,51 @@
+version: 2
+
+project_name: devdoctor
+
+builds:
+  - id: devdoctor
+    dir: cli
+    main: ./cmd/devdoctor
+    binary: devdoctor
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/devdoctor/devdoctor/cli/internal/version.Version={{ .Version }}
+      - -X github.com/devdoctor/devdoctor/cli/internal/version.Commit={{ .Commit }}
+      - -X github.com/devdoctor/devdoctor/cli/internal/version.Date={{ .Date }}
+      - -X github.com/devdoctor/devdoctor/cli/internal/version.Channel={{ .Env.DEVDOCTOR_RELEASE_CHANNEL }}
+
+archives:
+  - id: devdoctor
+    builds:
+      - devdoctor
+    name_template: '{{ .ProjectName }}_{{ .Version }}_{{ title .Os }}_{{ if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}'
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - README.md
+      - docs/cli-distribution.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+release:
+  disable: true
+
+changelog:
+  disable: true

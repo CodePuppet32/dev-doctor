@@ -29,7 +29,9 @@ Prisma is used for the database schema because the initial team-facing contract 
 ## Local Setup
 
 ```bash
-npx pnpm@9.15.4 install
+corepack enable
+corepack prepare pnpm@9.15.4 --activate
+pnpm install --frozen-lockfile
 cp .env.example .env
 docker compose -f infra/docker-compose.yml up -d
 ```
@@ -43,6 +45,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm validate
 cd cli && go test ./...
 make test
 ```
@@ -52,6 +55,8 @@ CLI development:
 ```bash
 cd cli
 go run ./cmd/devdoctor --help
+go run ./cmd/devdoctor version
+go run ./cmd/devdoctor doctor
 go run ./cmd/devdoctor init
 go run ./cmd/devdoctor init --stack python
 go run ./cmd/devdoctor ci validate
@@ -99,6 +104,18 @@ DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx pnpm@
 
 Then run the API, web app, build the CLI, and upload a sanitized report with `scripts/demo-upload.sh`.
 
+## Controlled Beta Quickstart
+
+```bash
+pnpm db:test:up
+pnpm db:test:migrate
+DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:55432/devdoctor pnpm db:seed
+pnpm cli:build
+scripts/smoke-beta.sh
+```
+
+For invite-only dashboard auth, configure `DEVDOCTOR_BETA_INVITE_CODE` and `DEVDOCTOR_BETA_ORG_ID`, then visit `/login`.
+
 ## Security And Privacy Principles
 
 - No remote execution on developer machines.
@@ -120,18 +137,20 @@ Then run the API, web app, build the CLI, and upload a sanitized report with `sc
 
 ## Testing
 
-The intended aggregate test command is:
+The intended local aggregate test command is:
 
 ```bash
-make test
+pnpm validate
 ```
 
-This delegates to `pnpm test` for TypeScript workspaces and `go test ./...` for the CLI.
+This runs the TypeScript validation path without requiring Make, Docker, or Postgres. Run `pnpm go:test` for the Go CLI when Go is installed. CI runs both paths plus the Postgres integration lane.
 
 Postgres integration tests are opt-in:
 
 ```bash
-RUN_POSTGRES_TESTS=1 DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor pnpm test:integration
+pnpm db:test:up
+pnpm db:test:migrate
+pnpm test:postgres
 ```
 
-See `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, and `docs/operations.md` for beta usage details.
+See `docs/validation.md`, `docs/cli-distribution.md`, `docs/deployment.md`, `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, `docs/beta-smoke-test.md`, `docs/beta-onboarding.md`, `docs/privacy-for-developers.md`, `docs/admin-beta-guide.md`, and `docs/operations.md` for beta usage details.

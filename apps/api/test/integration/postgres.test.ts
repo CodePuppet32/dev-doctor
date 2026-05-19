@@ -138,7 +138,33 @@ describePostgres("postgres integration lane", () => {
       url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs?provider_id=env_files`,
       headers: { authorization: `Bearer ${token}` },
     });
+    expect(list.statusCode).toBe(200);
     expect(list.json<{ checkRuns: unknown[] }>().checkRuns).toHaveLength(1);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs/pg-run-1`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(
+      detail.json<{ checkRun: { results: unknown[] } }>().checkRun.results,
+    ).toHaveLength(2);
+
+    const tokenList = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/tokens`,
+    });
+    expect(tokenList.statusCode).toBe(200);
+    expect(JSON.stringify(tokenList.json())).not.toContain(token);
+
+    const secondUpload = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: payload("pg-run-python"),
+    });
+    expect(secondUpload.statusCode).toBe(202);
 
     const health = await app.inject({
       method: "GET",
@@ -172,6 +198,40 @@ describePostgres("postgres integration lane", () => {
         "FastAPI",
       ]),
     );
+
+    const dashboard = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/dashboard`,
+    });
+    expect(dashboard.statusCode).toBe(200);
+    expect(
+      dashboard.json<{ dashboard: { totalProjects: number } }>().dashboard
+        .totalProjects,
+    ).toBeGreaterThan(0);
+
+    const filtered = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs?severity=warning&category=environment`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(filtered.statusCode).toBe(200);
+    expect(
+      filtered.json<{ checkRuns: unknown[] }>().checkRuns.length,
+    ).toBeGreaterThan(0);
+
+    const auditLogs = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/audit-logs`,
+    });
+    expect(auditLogs.statusCode).toBe(200);
+    expect(JSON.stringify(auditLogs.json())).not.toContain(token);
+    expect(
+      auditLogs
+        .json<{ auditLogs: Array<{ action: string; requestId?: string }> }>()
+        .auditLogs.some(
+          (event) => event.action === "check_run.uploaded" && event.requestId,
+        ),
+    ).toBe(true);
   });
 
   it("rejects forbidden evidence, revoked token use, and cross-org access", async () => {
@@ -214,12 +274,48 @@ describePostgres("postgres integration lane", () => {
     });
     expect(crossOrg.statusCode).toBe(403);
 
+    const sameOrgOtherProject = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects`,
+      payload: { name: "Same Org Other", slug: "same-org-other" },
+    });
+    const sameOrgOtherProjectId = sameOrgOtherProject.json<{
+      project: { id: string };
+    }>().project.id;
+    const crossProject = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${sameOrgOtherProjectId}/check-runs`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: payload("pg-cross-project"),
+    });
+    expect(crossProject.statusCode).toBe(403);
+
+    const expiredCreated = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/tokens`,
+      payload: {
+        name: "expired",
+        scopes: ["check_run:write", "project:read", "project:health:read"],
+        expiresAt: "2020-01-01T00:00:00.000Z",
+      },
+    });
+    const expiredToken = expiredCreated.json<{ token: { token: string } }>()
+      .token.token;
+    const expired = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      headers: { authorization: `Bearer ${expiredToken}` },
+      payload: payload("pg-expired"),
+    });
+    expect(expired.statusCode).toBe(401);
+
     const tokens = await app.inject({
       method: "GET",
       url: `/v1/orgs/${orgId}/projects/${projectId}/tokens`,
     });
-    const tokenId = tokens.json<{ tokens: Array<{ id: string }> }>().tokens[0]!
-      .id;
+    const tokenId = tokens
+      .json<{ tokens: Array<{ id: string; name: string }> }>()
+      .tokens.find((item) => item.name === "integration")!.id;
     await app.inject({
       method: "DELETE",
       url: `/v1/orgs/${orgId}/projects/${projectId}/tokens/${tokenId}`,

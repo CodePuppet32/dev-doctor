@@ -9,6 +9,7 @@ import {
   projectTokenScopes,
   requireAuthenticated,
 } from "../../lib/authz.js";
+import { enforceRateLimit } from "../../lib/rate-limit.js";
 import {
   generateProjectToken,
   hashToken,
@@ -146,6 +147,16 @@ export async function registerProjectRoutes(
           }),
         );
       }
+      if (
+        !enforceRateLimit(request, reply, {
+          bucket: "project-token-create",
+          key: `${request.params.orgId}:${request.authContext.actor_id}`,
+          limit: 30,
+          windowMs: 60_000,
+        })
+      ) {
+        return;
+      }
       const body = createProjectTokenSchema.parse(request.body);
       const token = generateProjectToken();
       const record = await store.createProjectToken(
@@ -187,6 +198,7 @@ export async function registerProjectRoutes(
         targetType: "project_token",
         targetId: record.id,
         metadata: { prefix: record.prefix, scopes: record.scopes },
+        requestId: request.id,
       });
       return reply.status(201).send({
         token: {
@@ -284,6 +296,7 @@ export async function registerProjectRoutes(
         targetType: "project_token",
         targetId: token.id,
         metadata: { prefix: token.prefix },
+        requestId: request.id,
       });
       return { token: sanitizeProjectToken(token) };
     },

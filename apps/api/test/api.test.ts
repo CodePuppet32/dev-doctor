@@ -168,6 +168,14 @@ function payload(runId: string) {
   };
 }
 
+function restoreEnv(key: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[key];
+    return;
+  }
+  process.env[key] = value;
+}
+
 describe("api service", () => {
   it("serves health and request ids", async () => {
     const app = await createApp();
@@ -203,6 +211,87 @@ describe("api service", () => {
     const enabled = await createApp({ authMode: "development" });
     const accepted = await enabled.inject({ method: "GET", url: "/v1/orgs" });
     expect(accepted.statusCode).toBe(200);
+  });
+
+  it("refuses development auth in production unless explicitly allowed", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousAllow =
+      process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const previousAuthMode = process.env.DEVDOCTOR_AUTH_MODE;
+    const previousWebUrl = process.env.DEVDOCTOR_WEB_URL;
+    const previousApiUrl = process.env.DEVDOCTOR_API_URL;
+    const previousHashSecret = process.env.TOKEN_HASH_SECRET;
+    process.env.NODE_ENV = "production";
+    delete process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION;
+    await expect(createApp({ authMode: "development" })).rejects.toThrow(
+      /Refusing to start/,
+    );
+    process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION = "1";
+    process.env.DATABASE_URL =
+      "postgresql://devdoctor:devdoctor@localhost:5432/devdoctor";
+    process.env.DEVDOCTOR_AUTH_MODE = "development";
+    process.env.DEVDOCTOR_WEB_URL = "http://localhost:3000";
+    process.env.DEVDOCTOR_API_URL = "http://localhost:4000";
+    process.env.TOKEN_HASH_SECRET = "test-secret";
+    const allowed = await createApp({ authMode: "development" });
+    await allowed.close();
+    process.env.NODE_ENV = previousNodeEnv;
+    if (previousAllow === undefined) {
+      delete process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION;
+    } else {
+      process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION =
+        previousAllow;
+    }
+    restoreEnv("DATABASE_URL", previousDatabaseUrl);
+    restoreEnv("DEVDOCTOR_AUTH_MODE", previousAuthMode);
+    restoreEnv("DEVDOCTOR_WEB_URL", previousWebUrl);
+    restoreEnv("DEVDOCTOR_API_URL", previousApiUrl);
+    restoreEnv("TOKEN_HASH_SECRET", previousHashSecret);
+  });
+
+  it("runs invite-only beta browser login through hashed sessions", async () => {
+    const previousInvite = process.env.DEVDOCTOR_BETA_INVITE_CODE;
+    const previousOrg = process.env.DEVDOCTOR_BETA_ORG_ID;
+    process.env.DEVDOCTOR_BETA_INVITE_CODE = "invite-test";
+    const store = createMemoryStore();
+    const org = await store.createOrganization({
+      name: "Beta Org",
+      slug: `beta-${crypto.randomUUID()}`,
+    });
+    process.env.DEVDOCTOR_BETA_ORG_ID = org.id;
+    const app = await createApp({ store });
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/beta/login",
+      payload: { email: "pilot@example.com", inviteCode: "invite-test" },
+    });
+    expect(login.statusCode).toBe(200);
+    const token = login.json<{ access_token: string }>().access_token;
+    expect(token).toMatch(/^ddc_/);
+    expect(JSON.stringify(await store.listAuditLogs(org.id))).not.toContain(
+      token,
+    );
+    const whoami = await app.inject({
+      method: "GET",
+      url: "/v1/auth/whoami",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(whoami.statusCode).toBe(200);
+    expect(whoami.json<{ user: { email: string } }>().user.email).toBe(
+      "pilot@example.com",
+    );
+    await app.close();
+    if (previousInvite === undefined) {
+      delete process.env.DEVDOCTOR_BETA_INVITE_CODE;
+    } else {
+      process.env.DEVDOCTOR_BETA_INVITE_CODE = previousInvite;
+    }
+    if (previousOrg === undefined) {
+      delete process.env.DEVDOCTOR_BETA_ORG_ID;
+    } else {
+      process.env.DEVDOCTOR_BETA_ORG_ID = previousOrg;
+    }
   });
 
   it("allows a user actor to access its org project but not another org", async () => {
@@ -299,6 +388,39 @@ describe("api service", () => {
       headers: { authorization: `Bearer ${admin.token}` },
     });
     expect(revoked.statusCode).toBe(200);
+  });
+
+  it("allows admins to read audit logs and denies viewers", async () => {
+    const admin = await createUserSession("admin");
+    const created = await admin.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${admin.orgId}/projects/${admin.projectId}/tokens`,
+      headers: { authorization: `Bearer ${admin.token}` },
+      payload: { name: "admin token", scopes: ["check_run:write"] },
+    });
+    expect(created.statusCode).toBe(201);
+    const audit = await admin.app.inject({
+      method: "GET",
+      url: `/v1/orgs/${admin.orgId}/audit-logs`,
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    expect(audit.statusCode).toBe(200);
+    expect(
+      audit
+        .json<{ auditLogs: Array<{ action: string; requestId?: string }> }>()
+        .auditLogs.some(
+          (event) =>
+            event.action === "project_token.created" && event.requestId,
+        ),
+    ).toBe(true);
+
+    const viewer = await createUserSession("viewer");
+    const denied = await viewer.app.inject({
+      method: "GET",
+      url: `/v1/orgs/${viewer.orgId}/audit-logs`,
+      headers: { authorization: `Bearer ${viewer.token}` },
+    });
+    expect(denied.statusCode).toBe(403);
   });
 
   it("rejects invalid, revoked, and expired project tokens", async () => {
@@ -447,6 +569,25 @@ describe("api service", () => {
     expect(expired.statusCode).toBe(400);
     expect(expired.json<{ error: { code: string } }>().error.code).toBe(
       "EXPIRED_DEVICE_CODE",
+    );
+  });
+
+  it("returns stable rate-limit errors with retry-after", async () => {
+    const app = await createApp();
+    let limited = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/start",
+    });
+    for (let index = 0; index < 25 && limited.statusCode !== 429; index += 1) {
+      limited = await app.inject({
+        method: "POST",
+        url: "/v1/auth/device/start",
+      });
+    }
+    expect(limited.statusCode).toBe(429);
+    expect(limited.headers["retry-after"]).toBeTruthy();
+    expect(limited.json<{ error: { code: string } }>().error.code).toBe(
+      "RATE_LIMITED",
     );
   });
 

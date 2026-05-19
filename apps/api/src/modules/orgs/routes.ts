@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { CheckRunStore } from "../../lib/store.js";
 import { toErrorResponse } from "../../lib/errors.js";
 import {
+  canReadAuditLogs,
   canManageMembers,
   canReadOrg,
   requireAuthenticated,
@@ -119,6 +120,50 @@ export async function registerOrgRoutes(
           email: member.user?.email,
           role: member.role,
           createdAt: member.created_at,
+        })),
+      };
+    },
+  );
+
+  app.get<{ Params: { orgId: string } }>(
+    "/v1/orgs/:orgId/audit-logs",
+    async (request, reply) => {
+      if (!requireAuthenticated(request, reply)) {
+        return;
+      }
+      if (!canReadAuditLogs(request.authContext, request.params.orgId)) {
+        return reply.status(403).send(
+          toErrorResponse({
+            code: "FORBIDDEN",
+            message: "You do not have access to this resource.",
+            requestId: request.id,
+          }),
+        );
+      }
+      const logs = await store.listAuditLogs(request.params.orgId);
+      if (!logs) {
+        return reply.status(404).send(
+          toErrorResponse({
+            code: "ORG_NOT_FOUND",
+            message: "Organization was not found or you do not have access.",
+            requestId: request.id,
+          }),
+        );
+      }
+      return {
+        auditLogs: logs.map((log) => ({
+          id: log.id,
+          orgId: log.org_id,
+          projectId: log.project_id,
+          actorType: log.actor_type,
+          actorId: log.actor_id,
+          authMethod: log.auth_method,
+          action: log.action,
+          targetType: log.target_type,
+          targetId: log.target_id,
+          metadata: log.metadata,
+          requestId: log.request_id,
+          createdAt: log.created_at,
         })),
       };
     },

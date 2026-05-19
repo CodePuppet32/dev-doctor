@@ -164,6 +164,13 @@ export function canManageMembers(context: AuthContext, orgId: string): boolean {
   return hasRolePermission(context, orgId, "members:manage");
 }
 
+export function canReadAuditLogs(context: AuthContext, orgId: string): boolean {
+  if (isDevelopmentActor(context)) {
+    return true;
+  }
+  return hasRoleAtLeast(context, orgId, "admin");
+}
+
 export function canManageProjects(
   context: AuthContext,
   orgId: string,

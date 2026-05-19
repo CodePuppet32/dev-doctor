@@ -5,23 +5,32 @@ on:
     branches: ["main"]
   pull_request:
 
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "9.15.4"
+  GO_VERSION: "1.22"
+
 jobs:
-  test:
+  typescript:
+    name: TypeScript validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ env.NODE_VERSION }}
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.4
+      - name: Enable Corepack
+        run: |
+          corepack enable
+          corepack prepare pnpm@${PNPM_VERSION} --activate
 
       - name: Get pnpm store path
         id: pnpm-store
-        shell: bash
         run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v4
@@ -29,11 +38,6 @@ jobs:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.22"
-          cache-dependency-path: cli/go.sum
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -44,14 +48,120 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
+      - name: Unit tests
         run: pnpm test
 
       - name: Build
         run: pnpm build
 
-      - name: Go tests
-        run: cd cli && go test ./...
+      - name: Prettier check
+        run: pnpm prettier:check
 
-      - name: Config schema validation
-        run: pnpm --filter @devdoctor/config-schema test
+      - name: Prisma schema validation
+        env:
+          DATABASE_URL: postgresql://devdoctor:devdoctor@localhost:5432/devdoctor
+        run: pnpm prisma:validate
+
+  go-cli:
+    name: Go CLI validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: cli/go.sum
+
+      - name: Go tests
+        working-directory: cli
+        run: go test ./...
+
+      - name: Build CLI
+        working-directory: cli
+        run: |
+          mkdir -p ../dist
+          go build \
+            -ldflags "-s -w -X github.com/devdoctor/devdoctor/cli/internal/version.Version=0.0.0-ci -X github.com/devdoctor/devdoctor/cli/internal/version.Commit=${GITHUB_SHA} -X github.com/devdoctor/devdoctor/cli/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X github.com/devdoctor/devdoctor/cli/internal/version.Channel=dev" \
+            -o ../dist/devdoctor ./cmd/devdoctor
+
+      - name: CLI smoke commands
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./dist/devdoctor --help
+          ./dist/devdoctor --version
+          ./dist/devdoctor version --json
+
+          node_fixture="$(mktemp -d)"
+          cp examples/node-docker-compose/package.json "$node_fixture/package.json"
+          (cd "$node_fixture" && "$GITHUB_WORKSPACE/dist/devdoctor" init --stack node)
+          (cd "$node_fixture" && "$GITHUB_WORKSPACE/dist/devdoctor" ci validate --json)
+          (cd "$node_fixture" && "$GITHUB_WORKSPACE/dist/devdoctor" check --json --no-upload || test "$?" -eq 1)
+
+          python_fixture="$(mktemp -d)"
+          cp examples/python-fastapi-uv/pyproject.toml "$python_fixture/pyproject.toml"
+          cp examples/python-fastapi-uv/uv.lock "$python_fixture/uv.lock"
+          (cd "$python_fixture" && "$GITHUB_WORKSPACE/dist/devdoctor" init --stack python)
+          (cd "$python_fixture" && "$GITHUB_WORKSPACE/dist/devdoctor" ci validate --json)
+
+  postgres-integration:
+    name: API Postgres integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: devdoctor
+          POSTGRES_PASSWORD: devdoctor
+          POSTGRES_DB: devdoctor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devdoctor -d devdoctor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://devdoctor:devdoctor@localhost:5432/devdoctor
+      REDIS_URL: redis://localhost:6379
+      RUN_POSTGRES_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Enable Corepack
+        run: |
+          corepack enable
+          corepack prepare pnpm@${PNPM_VERSION} --activate
+
+      - name: Get pnpm store path
+        id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run migrations
+        run: pnpm exec prisma migrate deploy --schema prisma/schema.prisma
+
+      - name: Run Postgres integration tests
+        run: pnpm test:postgres
