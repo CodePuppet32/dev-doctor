@@ -1,0 +1,100 @@
+# Hosted Beta Deployment
+
+This runbook is for a small controlled hosted beta. It assumes separate API,
+web, worker, and optional webhook services backed by managed Postgres and Redis.
+
+## Architecture
+
+- API: Fastify service from `apps/api/Dockerfile`.
+- Web: Next.js dashboard from `apps/web/Dockerfile`.
+- Worker: BullMQ worker from `apps/worker/Dockerfile`.
+- Webhook: optional receiver from `apps/webhook/Dockerfile`.
+- Postgres: required persistent store.
+- Redis: required for worker queues and future distributed rate limits.
+
+## Required Secrets And Env
+
+API:
+
+- `NODE_ENV=production`
+- `DATABASE_URL`
+- `TOKEN_HASH_SECRET`
+- `DEVDOCTOR_AUTH_MODE=disabled`
+- `DEVDOCTOR_API_URL`
+- `DEVDOCTOR_WEB_URL`
+- `DEVDOCTOR_BETA_INVITE_CODE`
+- `DEVDOCTOR_BETA_INVITE_ORG_ID`
+- `DEVDOCTOR_BETA_INVITE_ROLE=developer` or `viewer`
+- `REDIS_URL` when worker-backed features are enabled
+
+Web:
+
+- `NODE_ENV=production`
+- `DEVDOCTOR_API_URL`
+- public dashboard URL configured at the platform edge
+
+Webhook:
+
+- `WEBHOOK_GITHUB_SECRET` when `WEBHOOK_GITHUB_ENABLED` is not `false`
+- leave Stripe disabled until signature verification is implemented
+
+## TLS, Cookies, And Origin Policy
+
+Terminate TLS at the platform edge. Serve the dashboard from one canonical HTTPS
+origin. Dashboard session cookies are `httpOnly`, `SameSite=Lax`, `Secure` in
+production, and path `/`. Mutating Next proxy routes require a same-origin
+`Origin` header. Do not reintroduce direct browser calls to the API for project
+token management.
+
+## Persistence Fail-Closed Checks
+
+Production API startup fails without `DATABASE_URL`, without a non-default
+`TOKEN_HASH_SECRET`, or with `DEVDOCTOR_STORE=memory`. `/ready` returns HTTP 503
+if the configured store cannot answer a simple readiness query.
+
+## Deployment Steps
+
+Generic hosted platform:
+
+1. Create Postgres and Redis.
+2. Set required API, web, worker, and webhook env vars.
+3. Build images from the service Dockerfiles.
+4. Run `pnpm exec prisma migrate deploy --schema prisma/schema.prisma` as a release step.
+5. Seed only controlled beta org/project/invite data needed for pilots.
+6. Start API and wait for `/health` and `/ready`.
+7. Start web and verify `/login`.
+8. Start worker if queues are part of the beta.
+9. Start webhook only when a real secret is configured.
+10. Run `scripts/smoke-beta.sh` against the environment or the documented local equivalent.
+
+Docker Compose-style:
+
+1. Start Postgres and Redis.
+2. Run migrations.
+3. Start API with production env and the same `TOKEN_HASH_SECRET` used to seed tokens.
+4. Start web with `DEVDOCTOR_API_URL` pointing at the API service.
+5. Start worker and webhook as separate services when enabled.
+
+## Health, Logs, And Audit
+
+- API: `/health`, `/ready`.
+- Webhook: `/health`.
+- Worker: startup logs for queue and Redis state.
+- Audit logs: beta login success/failure, token create/revoke/auth failure,
+  check-run upload, org/project creation, membership upsert, forbidden access.
+
+Do not log bearer tokens, invite codes, env values, DSNs, raw evidence, or raw
+command output.
+
+## Invite Setup
+
+Use one configured org for the beta invite. Prefer `developer` for pilots who
+need upload and dashboard access, or `viewer` for read-only review. Elevated
+roles require `DEVDOCTOR_BETA_ALLOW_ELEVATED_INVITE_ROLE=1` and should be used
+only for named admins.
+
+## Migration And Rollback
+
+Run `docs/migration-runbook.md` before deploying schema changes. Use
+`docs/rollback-runbook.md` for bad releases. Prefer forward fixes for database
+changes unless a reviewed restore plan is already approved.

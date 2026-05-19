@@ -120,4 +120,46 @@ reporting:
       ),
     ).toThrow(/either argv or explicit shell/);
   });
+
+  it("rejects unknown command approval modes", () => {
+    expect(() =>
+      parseAndValidateConfig(`
+version: 1
+project:
+  name: demo
+commands:
+  install:
+    command:
+      argv: ["pnpm", "install"]
+    risk: repo_command_requires_consent
+    approval: sometimes
+`),
+    ).toThrow();
+  });
+
+  it("accepts the same command approval modes as the Go validator", () => {
+    for (const mode of [
+      "not_required",
+      "first_run",
+      "always",
+      "typed",
+      "manual_only",
+      "every_run",
+      "never",
+    ]) {
+      expect(
+        parseAndValidateConfig(`
+version: 1
+project:
+  name: demo
+commands:
+  install:
+    command:
+      argv: ["pnpm", "install"]
+    risk: repo_command_requires_consent
+    approval: ${mode}
+`).commands.install?.approval,
+      ).toBe(mode);
+    }
+  });
 });

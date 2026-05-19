@@ -26,14 +26,30 @@ Each result includes check ID, provider ID/type, rule pack ID, category, status,
 
 The API treats `(orgId, projectId, runId)` as the idempotency key. Duplicate uploads return the existing check run with `idempotent: true`.
 
+## Server-owned Telemetry Policy
+
+The upload payload must not declare or loosen telemetry policy. Any
+client-supplied `orgPolicy` field is ignored by the API. In the controlled beta
+there is no admin UI for loosening telemetry, so the server uses strict defaults:
+
+- `allowRawOutput: false`
+- `allowSensitiveKeyNames: false`
+- `allowLocalMachineMetadata: false`
+- `allowDeveloperIdentifier: false`
+
+Project tokens authorize upload to one org/project. They do not authorize
+changing telemetry policy.
+
 ## Evidence filtering
 
 The API rejects:
 
 - `secret_value`
 - `blocked`
-- `raw_output` unless policy allows raw output
-- `sensitive_key_name` unless policy allows key names
+- `raw_output`
+- `sensitive_key_name`
+- `local_machine_metadata`
+- `developer_identifier`
 - DSN-like values
 - token-like values
 - secret-like key names with non-empty string values

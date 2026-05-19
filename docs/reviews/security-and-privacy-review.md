@@ -38,15 +38,15 @@ Security goals:
 
 ## Trust Boundaries
 
-| Boundary | Current control | Review assessment |
-|---|---|---|
-| Local CLI vs SaaS API | API only ingests check runs; no command channel found. | Strong. Preserve this strictly. |
-| `.devdoctor.yml` vs local execution | Repo commands are planned as manual, not auto-applied. | Strong in current implementation. |
-| CLI evidence vs upload | CLI filters through `coretelemetry.FilterUploadable`. | Good, but API must remain final authority. |
-| Upload client vs API | API validates sensitivity and token scope. | Partially weak because payload can include `orgPolicy.telemetry`. |
-| Browser vs API | Next routes proxy some authenticated mutations; server reads use httpOnly cookie. | Incomplete because `ProjectTokenManager` still calls API directly. |
-| Project token vs org data | `canReadProject` and `canUploadCheckRun` bind token org/project. | Strong for checked routes. |
-| App auth vs Postgres tenant data | Application-level org checks; RLS enabled but no concrete policies. | Acceptable for local beta, not sufficient for hosted scale. |
+| Boundary                            | Current control                                                                   | Review assessment                                                  |
+| ----------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Local CLI vs SaaS API               | API only ingests check runs; no command channel found.                            | Strong. Preserve this strictly.                                    |
+| `.devdoctor.yml` vs local execution | Repo commands are planned as manual, not auto-applied.                            | Strong in current implementation.                                  |
+| CLI evidence vs upload              | CLI filters through `coretelemetry.FilterUploadable`.                             | Good, but API must remain final authority.                         |
+| Upload client vs API                | API validates sensitivity and token scope.                                        | Partially weak because payload can include `orgPolicy.telemetry`.  |
+| Browser vs API                      | Next routes proxy some authenticated mutations; server reads use httpOnly cookie. | Incomplete because `ProjectTokenManager` still calls API directly. |
+| Project token vs org data           | `canReadProject` and `canUploadCheckRun` bind token org/project.                  | Strong for checked routes.                                         |
+| App auth vs Postgres tenant data    | Application-level org checks; RLS enabled but no concrete policies.               | Acceptable for local beta, not sufficient for hosted scale.        |
 
 ## `.devdoctor.yml` Trust Review
 
@@ -262,18 +262,18 @@ Remediation:
 
 ## Specific Vulnerabilities Or Concerns
 
-| ID | Severity | Concern | Evidence | Recommended fix |
-|---|---|---|---|---|
-| SEC-001 | critical | Client-controlled telemetry policy can permit raw output. | `apps/api/src/modules/check-runs/routes.ts` uses `payload.orgPolicy?.telemetry`. | Make policy server-owned and reject client policy fields. |
-| SEC-002 | critical | Default token hash secret. | `apps/api/src/lib/token-security.ts`. | Require `TOKEN_HASH_SECRET` for hosted/prod. |
-| SEC-003 | critical | API can use memory store without DB. | `apps/api/src/lib/store.ts`. | Fail closed when `NODE_ENV=production` and `DATABASE_URL` missing. |
-| SEC-004 | high | Dashboard token UI bypasses authenticated proxy. | `apps/web/components/ProjectTokenManager.tsx`. | Fetch same-origin `/api/orgs/.../tokens`. |
-| SEC-005 | high | Shared beta invite grants membership, default maintainer. | `/v1/auth/beta/login`. | Use allowlist/domain-bound invites and lower default role. |
-| SEC-006 | high | GitHub webhook default secret. | `apps/webhook/src/github/receiver.ts` defaults to `devdoctor-local`. | Fail closed without `WEBHOOK_GITHUB_SECRET` outside local/test. |
-| SEC-007 | medium | RLS enabled but no policies. | `prisma/migrations/0001_init/migration.sql`. | Add concrete RLS policy plan and tests. |
-| SEC-008 | medium | In-process rate limits only. | `apps/api/src/lib/rate-limit.ts`. | Use Redis/edge rate limits for hosted beta. |
-| SEC-009 | medium | Go/TS consent enum drift. | Go lacks `every_run`/`never`; TS accepts both. | Align and test schema parity. |
-| SEC-010 | low | CLI token store is plaintext bearer token. | `cli/internal/auth/token_store.go`. | Document beta limitation; add keychain/DPAPI later. |
+| ID      | Severity | Concern                                                   | Evidence                                                                         | Recommended fix                                                    |
+| ------- | -------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| SEC-001 | critical | Client-controlled telemetry policy can permit raw output. | `apps/api/src/modules/check-runs/routes.ts` uses `payload.orgPolicy?.telemetry`. | Make policy server-owned and reject client policy fields.          |
+| SEC-002 | critical | Default token hash secret.                                | `apps/api/src/lib/token-security.ts`.                                            | Require `TOKEN_HASH_SECRET` for hosted/prod.                       |
+| SEC-003 | critical | API can use memory store without DB.                      | `apps/api/src/lib/store.ts`.                                                     | Fail closed when `NODE_ENV=production` and `DATABASE_URL` missing. |
+| SEC-004 | high     | Dashboard token UI bypasses authenticated proxy.          | `apps/web/components/ProjectTokenManager.tsx`.                                   | Fetch same-origin `/api/orgs/.../tokens`.                          |
+| SEC-005 | high     | Shared beta invite grants membership, default maintainer. | `/v1/auth/beta/login`.                                                           | Use allowlist/domain-bound invites and lower default role.         |
+| SEC-006 | high     | GitHub webhook default secret.                            | `apps/webhook/src/github/receiver.ts` defaults to `devdoctor-local`.             | Fail closed without `WEBHOOK_GITHUB_SECRET` outside local/test.    |
+| SEC-007 | medium   | RLS enabled but no policies.                              | `prisma/migrations/0001_init/migration.sql`.                                     | Add concrete RLS policy plan and tests.                            |
+| SEC-008 | medium   | In-process rate limits only.                              | `apps/api/src/lib/rate-limit.ts`.                                                | Use Redis/edge rate limits for hosted beta.                        |
+| SEC-009 | medium   | Go/TS consent enum drift.                                 | Go lacks `every_run`/`never`; TS accepts both.                                   | Align and test schema parity.                                      |
+| SEC-010 | low      | CLI token store is plaintext bearer token.                | `cli/internal/auth/token_store.go`.                                              | Document beta limitation; add keychain/DPAPI later.                |
 
 ## Remediation Checklist
 
@@ -296,3 +296,33 @@ High-value hardening:
 - [ ] Add audit coverage for failed login, org/project creation, and membership changes.
 - [ ] Add RLS policy implementation plan and non-owner DB integration tests.
 - [ ] Add keychain/DPAPI-backed CLI token storage as Phase 7 hardening.
+
+## Phase 7A Remediation Status
+
+Status date: 2026-05-19.
+
+The findings above remain as historical review evidence. Phase 7A resolved the
+controlled-beta blockers without adding new remote execution, marketplace, AI,
+billing, Kubernetes, GitHub App, or Slack App surface.
+
+| Finding                                            | Status    | Evidence                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SEC-001 / R-001 client-controlled telemetry policy | closed    | API ingestion no longer accepts client-owned telemetry policy. Strict server defaults reject `raw_output`, `sensitive_key_name`, `secret_value`, `blocked`, local machine metadata, developer identifiers, DSN-like strings, token-like strings, and env-value patterns. |
+| SEC-002 / R-003 default token hash secret          | closed    | API startup validates `TOKEN_HASH_SECRET`; production/hosted mode rejects missing or default values, while tests retain deterministic defaults.                                                                                                                          |
+| SEC-003 / R-002 memory store fallback              | closed    | Store selection requires Prisma/Postgres in production, hosted beta, or persistence-required mode. Memory storage requires explicit non-production local mode.                                                                                                           |
+| SEC-004 / R-004 dashboard token proxy              | closed    | Browser token operations call same-origin Next routes only; the proxy reads the httpOnly session cookie server-side and never exposes the session token to browser JavaScript.                                                                                           |
+| SEC-005 / R-006 shared invite auth                 | closed    | Invite auth requires explicit configured org and role, rejects elevated roles unless explicitly enabled, rate-limits failed attempts, and audits successes/failures without logging invite code values.                                                                  |
+| SEC-006 / R-015 webhook secret default             | closed    | GitHub webhook route is disabled unless enabled; hosted enabled mode requires a non-local secret. Stripe remains disabled until signature verification exists.                                                                                                           |
+| SEC-009 / R-011 consent enum drift                 | closed    | Go and TypeScript consent schemas now align, reject unknown modes, and keep invalid repo commands from being auto-approved.                                                                                                                                              |
+| R-022 audit gaps                                   | mitigated | Audit logging now covers beta login failure/success, organization/project creation, membership upsert, token creation/revocation/failure/upload, forbidden access, and development auth.                                                                                 |
+| R-024 CSRF coverage                                | closed    | Dashboard beta login/logout/token mutations enforce same-origin Origin checks with httpOnly sameSite=lax cookies; web route tests cover accepted and rejected paths.                                                                                                     |
+
+Validation evidence was added in `apps/api/test/api.test.ts`,
+`apps/web/test/*.test.ts`, `apps/webhook/test/github-signature.test.ts`,
+`packages/config-schema/test/schema.test.ts`, and Go CLI consent tests under
+`cli/internal`.
+
+Remaining controlled-beta risks are accepted with documented limits: app-level
+org authorization remains the primary boundary until RLS policies are
+implemented, rate limiting is still process-local, and data retention cleanup is
+deferred until beta volume is known.

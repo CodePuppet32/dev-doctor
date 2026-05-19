@@ -5,13 +5,13 @@
 ```bash
 docker compose -f infra/docker-compose.yml up -d
 DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx prisma migrate deploy --schema prisma/schema.prisma
-DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx pnpm@9.15.4 db:seed
+TOKEN_HASH_SECRET=devdoctor-local-demo-token-hash-secret DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx pnpm@9.15.4 db:seed
 ```
 
 ## Start services
 
 ```bash
-DEVDOCTOR_AUTH_MODE=development DEVDOCTOR_API_STORE=prisma DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx pnpm@9.15.4 --filter @devdoctor/api dev
+TOKEN_HASH_SECRET=devdoctor-local-demo-token-hash-secret DEVDOCTOR_AUTH_MODE=development DEVDOCTOR_API_STORE=prisma DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx pnpm@9.15.4 --filter @devdoctor/api dev
 DEVDOCTOR_API_URL=http://localhost:4000 npx pnpm@9.15.4 --filter @devdoctor/web dev
 ```
 

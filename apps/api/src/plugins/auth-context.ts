@@ -66,6 +66,21 @@ export const authContextPlugin: FastifyPluginAsync<
           reason: projectToken.revoked_at ? "revoked" : "expired",
           requestId: request.id,
         });
+        await options.store.createAuditLog({
+          orgId: projectToken.org_id,
+          projectId: projectToken.project_id,
+          actorType: "project_token",
+          actorId: projectToken.id,
+          authMethod: "project_token",
+          action: "project_token.failed_auth",
+          targetType: "project_token",
+          targetId: projectToken.id,
+          metadata: {
+            reason: projectToken.revoked_at ? "revoked" : "expired",
+            tokenPrefix: projectToken.prefix,
+          },
+          requestId: request.id,
+        });
         void reply.status(401).send(
           toErrorResponse({
             code: "UNAUTHORIZED",

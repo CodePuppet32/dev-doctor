@@ -19,19 +19,19 @@ Overall assessment: good for Phase 5, not enough for beta release. The largest g
 
 ## Current Coverage Map
 
-| Area | Existing coverage | Assessment |
-|---|---|---|
-| CLI config parsing | `cli/internal/config/*_test.go` | Good baseline. |
-| CLI JSON output | `cli/internal/output/json_test.go` | One golden test only; needs more command-level golden output. |
-| CLI provider architecture | `cli/internal/providers/*_test.go` | Good baseline for built-ins. |
-| CLI consent policy | `cli/internal/core/execution/runner_test.go` | Good policy tests, but no future execution path tests. |
-| CLI upload filtering | `cli/internal/core/telemetry/upload_filter_test.go`, `cli/internal/upload/upload_test.go` | Good baseline; needs payload-level canary coverage. |
-| API auth/token routes | `apps/api/test/api.test.ts` | Good memory-store coverage. |
-| API Postgres path | `apps/api/test/integration/postgres.test.ts` | Good start; should be required in CI. |
-| Dashboard | `apps/web/package.json` has `--passWithNoTests` | Major gap. |
-| Release | `.github/workflows/release-dry-run.yml` manual only | Major gap for beta packaging. |
-| Webhook | GitHub signature tests only | Basic. |
-| Worker | No-op job tests only | Basic scaffold coverage. |
+| Area                      | Existing coverage                                                                         | Assessment                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| CLI config parsing        | `cli/internal/config/*_test.go`                                                           | Good baseline.                                                |
+| CLI JSON output           | `cli/internal/output/json_test.go`                                                        | One golden test only; needs more command-level golden output. |
+| CLI provider architecture | `cli/internal/providers/*_test.go`                                                        | Good baseline for built-ins.                                  |
+| CLI consent policy        | `cli/internal/core/execution/runner_test.go`                                              | Good policy tests, but no future execution path tests.        |
+| CLI upload filtering      | `cli/internal/core/telemetry/upload_filter_test.go`, `cli/internal/upload/upload_test.go` | Good baseline; needs payload-level canary coverage.           |
+| API auth/token routes     | `apps/api/test/api.test.ts`                                                               | Good memory-store coverage.                                   |
+| API Postgres path         | `apps/api/test/integration/postgres.test.ts`                                              | Good start; should be required in CI.                         |
+| Dashboard                 | `apps/web/package.json` has `--passWithNoTests`                                           | Major gap.                                                    |
+| Release                   | `.github/workflows/release-dry-run.yml` manual only                                       | Major gap for beta packaging.                                 |
+| Webhook                   | GitHub signature tests only                                                               | Basic.                                                        |
+| Worker                    | No-op job tests only                                                                      | Basic scaffold coverage.                                      |
 
 ## Missing Unit Tests
 
@@ -224,3 +224,28 @@ Not run in this review:
 - `pnpm release:cli:dry-run`
 
 Reason: the task is intentionally parallel and review-only, and Phase 6 implementation is actively modifying the working tree.
+
+## Phase 7A Remediation Status
+
+Status date: 2026-05-19.
+
+The missing-test inventory above is preserved as the original review. Phase 7A
+added focused tests for the beta blockers:
+
+| Gap                        | Status    | Coverage                                                                                                                                                                                       |
+| -------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Upload privacy policy      | closed    | API tests prove client `orgPolicy` cannot enable raw output or sensitive key names, strict safe evidence is accepted, and rejected sensitivity classes fail closed.                            |
+| Production persistence     | closed    | API tests cover production missing `DATABASE_URL`, explicit local memory mode, production memory rejection, and readiness failure when persistence is unavailable.                             |
+| Token hash secret          | closed    | API tests cover production missing/default secret rejection and deterministic test hashing.                                                                                                    |
+| Dashboard auth/token proxy | closed    | Web route tests cover beta-login cookie attributes, logout clearing, server-side `apiGet()` cookie forwarding, token proxy create/list/revoke, missing session, and Origin rejection.          |
+| Dashboard UI               | closed    | RTL tests cover login render, same-origin token manager calls, full-token display once, list without full token, revoke action, filters, empty states, privacy notice, and stack filter links. |
+| Consent enum parity        | closed    | TypeScript schema tests and Go config/execution tests cover supported values, unknown rejection, `every_run`, `never`, and invalid repo command approval.                                      |
+| Webhook fail-closed        | closed    | Webhook tests cover production missing secret rejection, local/test behavior, missing/invalid GitHub signatures, and Stripe disabled response.                                                 |
+| Audit completion           | mitigated | API tests cover failed beta login audit without invite code, project/org creation, forbidden access, token revocation/failure metadata without full token, and upload audit.                   |
+| Release docs gap           | mitigated | GoReleaser archive references existing docs; local dry-run is blocked by missing Go on this workstation and remains CI-gated.                                                                  |
+| Beta smoke                 | mitigated | `scripts/smoke-beta.sh` now exercises seed, upload, API/dashboard queries, revoke/failure, audit logs, and secret-canary checks. Local execution still requires running Docker/Postgres/Redis. |
+
+Local validation results for this pass are captured in the implementation
+summary/final response. Remaining CI-only lanes on this workstation are Go CLI,
+Make, release dry-run, shellcheck, and Postgres integration because the local
+toolchain lacks Go/Make/shellcheck and Docker Desktop is not running.

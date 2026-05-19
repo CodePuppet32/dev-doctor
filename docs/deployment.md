@@ -21,9 +21,10 @@ This phase prepares deployment configuration but does not auto-deploy.
 - `TOKEN_HASH_SECRET`
 - `REDIS_URL` when worker-backed features are enabled
 - `DEVDOCTOR_BETA_INVITE_CODE` for invite-only browser login
-- `DEVDOCTOR_BETA_ORG_ID` for default invite org routing
+- `DEVDOCTOR_BETA_INVITE_ORG_ID` for invite org routing
+- `DEVDOCTOR_BETA_INVITE_ROLE` set to `developer` or `viewer` for pilots
 
-Production startup refuses `DEVDOCTOR_AUTH_MODE=development` unless `DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION=1` is set. Use that override only for isolated beta demos.
+Production startup refuses `DEVDOCTOR_AUTH_MODE=development` unless `DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION=1` is set. Use that override only for isolated beta demos. The API also refuses production startup without `DATABASE_URL`, without a non-default `TOKEN_HASH_SECRET`, or with `DEVDOCTOR_STORE=memory`.
 
 ## Web Environment
 
@@ -46,7 +47,7 @@ Use seed only for demo/beta environments, not production tenant provisioning.
 - Webhook: `GET /health`
 - Worker: startup log includes queue names and Redis configuration state
 
-`/ready` checks database connectivity when the API is using Prisma.
+`/ready` checks database connectivity when the API is using Prisma and returns HTTP 503 when persistence is unavailable.
 
 ## Local Docker Compose
 
@@ -58,6 +59,8 @@ DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:55432/devdoctor pnpm db:
 ## Hosted Notes
 
 Render, Fly, Railway, and similar platforms should run the web, API, worker, and webhook as separate services with shared Postgres and Redis. Run migrations as a release step before shifting traffic.
+
+See `docs/hosted-beta-deployment.md`, `docs/migration-runbook.md`, and `docs/rollback-runbook.md` for the controlled hosted beta runbooks.
 
 ## Rollback
 

@@ -1,17 +1,18 @@
 import { ProjectTokenManager } from "@/components/ProjectTokenManager";
 
-export default function ProjectSettingsPage({
+export default async function ProjectSettingsPage({
   params,
 }: {
-  params: { orgId: string; projectId: string };
+  params: Promise<{ orgId: string; projectId: string }>;
 }) {
+  const { orgId, projectId } = await params;
   return (
     <>
       <h2 className="page-title">Project Settings</h2>
       <p className="page-subtitle">
-        Manage beta upload tokens for {params.projectId}.
+        Manage beta upload tokens for {projectId}.
       </p>
-      <ProjectTokenManager orgId={params.orgId} projectId={params.projectId} />
+      <ProjectTokenManager orgId={orgId} projectId={projectId} />
     </>
   );
 }

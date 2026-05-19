@@ -1,24 +1,10 @@
 # CLI Distribution
 
-The beta CLI distribution path is GoReleaser dry-run first. Publishing is intentionally disabled until a release workflow is approved.
+The controlled beta distribution path is GitHub release archives produced by
+GoReleaser. Publishing is disabled for dry runs until a release workflow is
+approved.
 
-## Local Build
-
-```bash
-pnpm cli:build
-dist/devdoctor version
-dist/devdoctor --help
-```
-
-Windows builds write `dist/devdoctor.exe`.
-
-## Release Dry Run
-
-```bash
-pnpm release:cli:dry-run
-```
-
-The dry run builds:
+## Supported OS And Architecture
 
 - macOS amd64
 - macOS arm64
@@ -26,53 +12,93 @@ The dry run builds:
 - Linux arm64
 - Windows amd64
 
-Artifacts are compressed archives with `checksums.txt`. Version, commit, build date, and release channel are embedded with Go ldflags.
+Windows arm64 is not packaged yet.
 
-## Install From Local Binary
-
-macOS/Linux:
+## Release Dry Run
 
 ```bash
-BINARY_PATH=./dist/devdoctor PREFIX=$HOME/.local/bin scripts/install-devdoctor.sh
-devdoctor version
+pnpm release:cli:dry-run
 ```
 
-Windows PowerShell:
-
-```powershell
-.\scripts\install-devdoctor.ps1 -BinaryPath .\dist\devdoctor.exe
-devdoctor version
-```
-
-## Install From Release Archive
-
-macOS/Linux:
-
-```bash
-ARCHIVE_PATH=./dist/devdoctor_0.1.0_Linux_x86_64.tar.gz CHECKSUM_FILE=./dist/checksums.txt scripts/install-devdoctor.sh
-```
-
-Windows:
-
-```powershell
-.\scripts\install-devdoctor.ps1 -ArchivePath .\dist\devdoctor_0.1.0_Windows_x86_64.zip -ChecksumFile .\dist\checksums.txt
-```
+The dry run builds release archives, embeds version metadata with Go ldflags,
+and writes `dist/checksums.txt`. Archives include `README.md` and this
+distribution document.
 
 ## Verify Checksums
+
+macOS/Linux:
 
 ```bash
 cd dist
 sha256sum -c checksums.txt
 ```
 
-PowerShell:
+Windows PowerShell:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\dist\devdoctor_0.1.0_Windows_x86_64.zip
 ```
 
-## Upgrade And Uninstall
+Compare the displayed hash to the matching line in `checksums.txt`.
 
-Upgrade by replacing the binary with a newer verified archive. Uninstall by deleting the installed `devdoctor` binary and, if desired, the local auth store shown by `devdoctor doctor`.
+## Install From GitHub Release Archive
 
-Future packaging paths: Homebrew formula, Scoop manifest, and npm wrapper. Auto-update is not included in this beta, and no unsigned silent update behavior is allowed.
+Download the archive for your OS/arch plus `checksums.txt`, verify the checksum,
+then install.
+
+macOS:
+
+```bash
+ARCHIVE_PATH=./devdoctor_0.1.0_Darwin_arm64.tar.gz CHECKSUM_FILE=./checksums.txt scripts/install-devdoctor.sh
+devdoctor version
+devdoctor doctor
+```
+
+Linux:
+
+```bash
+ARCHIVE_PATH=./devdoctor_0.1.0_Linux_x86_64.tar.gz CHECKSUM_FILE=./checksums.txt PREFIX=$HOME/.local/bin scripts/install-devdoctor.sh
+devdoctor --version
+devdoctor doctor
+```
+
+Windows PowerShell:
+
+```powershell
+.\scripts\install-devdoctor.ps1 -ArchivePath .\devdoctor_0.1.0_Windows_x86_64.zip -ChecksumFile .\checksums.txt
+devdoctor version
+devdoctor doctor
+```
+
+## Install From Source
+
+```bash
+pnpm cli:build
+BINARY_PATH=./dist/devdoctor PREFIX=$HOME/.local/bin scripts/install-devdoctor.sh
+devdoctor --help
+```
+
+Windows source builds write `dist/devdoctor.exe`:
+
+```powershell
+pnpm cli:build
+.\scripts\install-devdoctor.ps1 -BinaryPath .\dist\devdoctor.exe
+devdoctor --version
+```
+
+## Upgrade
+
+Download the newer archive, verify `checksums.txt`, and replace the installed
+binary. There is no auto-update system in this beta.
+
+## Uninstall
+
+Delete the installed `devdoctor` binary. To remove local auth state, run
+`devdoctor doctor` to find the auth store path, then delete that file if you no
+longer need CLI login or project links.
+
+## Signing And Provenance Roadmap
+
+Checksums are the beta integrity mechanism. Code signing, provenance
+attestations, Homebrew/Scoop packaging, and an npm wrapper are deferred until
+after the controlled beta release candidate.

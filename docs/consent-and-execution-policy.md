@@ -32,6 +32,22 @@ Consent is stored locally and keyed by:
 
 When command content changes, the command hash changes and consent must be requested again.
 
+## Consent Modes
+
+The Go CLI and TypeScript schema accept the same values:
+
+- `not_required`: only honored for trusted non-repo read-only commands.
+- `first_run`: prompt once per repo identity and command hash.
+- `always`: prompt for every attempt.
+- `typed`: require typed confirmation.
+- `manual_only`: show a manual plan only.
+- `every_run`: alias for `always`.
+- `never`: block execution through DevDoctor.
+
+Unknown consent modes are validation errors. Repo-defined commands from
+`.devdoctor.yml` are untrusted and cannot become auto-approved through
+`not_required`, omitted approval, or unknown values.
+
 ## Command Hashing
 
 The hash covers argv, shell/script content, cwd, env map keys/values, timeout, network flag, source, risk, and consent mode. Prefer argv arrays over shell scripts. Shell scripts require explicit consent.

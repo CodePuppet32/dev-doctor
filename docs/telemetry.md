@@ -17,12 +17,14 @@ Telemetry is optional and data-minimized. The CLI is useful without login or net
 
 - `secret_value` is never uploaded.
 - `blocked` is never uploaded.
-- `raw_output` is blocked by default and should remain opt-in only.
-- `sensitive_key_name` is configurable and disabled by default.
+- `raw_output` is rejected by the hosted beta API.
+- `sensitive_key_name` is rejected by the hosted beta API.
+- `local_machine_metadata` and `developer_identifier` are rejected by the hosted beta API unless a future server-owned org policy explicitly allows them.
 - Env values are never uploaded.
 - Raw command output is never uploaded by default.
 - DSN-like values and token-like values are rejected even when mislabeled.
 - Home directory paths are redacted by the CLI before upload.
+- The server is the final authority. Client payloads cannot opt into raw output, sensitive key names, machine metadata, or developer identifiers.
 
 ## Allowed Examples
 
@@ -41,6 +43,6 @@ Telemetry is optional and data-minimized. The CLI is useful without login or net
 { "key": "dependency_name", "value": "private-internal-package", "sensitivity": "public_metadata" }
 ```
 
-Python providers must upload counts and booleans instead of raw dependency lists. The API rejects `secret_value`, `blocked`, raw output by default, and evidence values that look like DSNs or private tokens even if they are mislabeled. See `docs/check-run-ingestion.md` for the upload contract.
+Python providers must upload counts and booleans instead of raw dependency lists. The API rejects `secret_value`, `blocked`, raw output, sensitive key names, machine metadata, developer identifiers, and evidence values that look like DSNs or private tokens even if they are mislabeled. See `docs/check-run-ingestion.md` for the upload contract.
 
 Phase 5 keeps the same evidence boundary after auth. Project tokens and CLI sessions authorize upload, but they do not change what evidence is accepted. Audit logs record token prefixes and event metadata only, never full tokens or raw evidence.

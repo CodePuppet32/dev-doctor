@@ -8,10 +8,20 @@ const env = {
     "postgresql://devdoctor:devdoctor@localhost:55432/devdoctor",
 };
 
-const result = spawnSync("pnpm", ["--filter", "@devdoctor/api", "test:integration"], {
-  env,
-  shell: process.platform === "win32",
-  stdio: "inherit",
-});
+const pnpmEntrypoint = process.env.npm_execpath;
+const result = pnpmEntrypoint
+  ? spawnSync(
+      process.execPath,
+      [pnpmEntrypoint, "--filter", "@devdoctor/api", "test:integration"],
+      {
+        env,
+        stdio: "inherit",
+      },
+    )
+  : spawnSync("pnpm", ["--filter", "@devdoctor/api", "test:integration"], {
+      env,
+      shell: process.platform === "win32",
+      stdio: "inherit",
+    });
 
 process.exit(result.status ?? 1);

@@ -99,7 +99,7 @@ See `docs/demo.md`. The short path is:
 ```bash
 docker compose -f infra/docker-compose.yml up -d
 DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx prisma migrate deploy --schema prisma/schema.prisma
-DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx pnpm@9.15.4 db:seed
+TOKEN_HASH_SECRET=devdoctor-local-demo-token-hash-secret DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:5432/devdoctor npx pnpm@9.15.4 db:seed
 ```
 
 Then run the API, web app, build the CLI, and upload a sanitized report with `scripts/demo-upload.sh`.
@@ -109,12 +109,12 @@ Then run the API, web app, build the CLI, and upload a sanitized report with `sc
 ```bash
 pnpm db:test:up
 pnpm db:test:migrate
-DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:55432/devdoctor pnpm db:seed
+TOKEN_HASH_SECRET=devdoctor-local-smoke-token-hash-secret DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:55432/devdoctor pnpm db:seed
 pnpm cli:build
 scripts/smoke-beta.sh
 ```
 
-For invite-only dashboard auth, configure `DEVDOCTOR_BETA_INVITE_CODE` and `DEVDOCTOR_BETA_ORG_ID`, then visit `/login`.
+For invite-only dashboard auth, configure `DEVDOCTOR_BETA_INVITE_CODE`, `DEVDOCTOR_BETA_INVITE_ORG_ID`, and `DEVDOCTOR_BETA_INVITE_ROLE=developer`, then visit `/login`.
 
 ## Security And Privacy Principles
 
@@ -153,4 +153,4 @@ pnpm db:test:migrate
 pnpm test:postgres
 ```
 
-See `docs/validation.md`, `docs/cli-distribution.md`, `docs/deployment.md`, `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, `docs/beta-smoke-test.md`, `docs/beta-onboarding.md`, `docs/privacy-for-developers.md`, `docs/admin-beta-guide.md`, and `docs/operations.md` for beta usage details.
+See `docs/validation.md`, `docs/cli-distribution.md`, `docs/deployment.md`, `docs/hosted-beta-deployment.md`, `docs/migration-runbook.md`, `docs/rollback-runbook.md`, `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, `docs/beta-smoke-test.md`, `docs/beta-onboarding.md`, `docs/privacy-for-developers.md`, `docs/admin-beta-guide.md`, and `docs/operations.md` for beta usage details.

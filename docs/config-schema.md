@@ -13,6 +13,8 @@ Preferred:
 ```yaml
 command:
   argv: ["pnpm", "install"]
+risk: network_or_install_requires_consent
+approval: first_run
 ```
 
 Shell execution must be explicit:
@@ -21,7 +23,15 @@ Shell execution must be explicit:
 command:
   shell: true
   script: "legacy-check"
+risk: repo_command_requires_consent
+approval: every_run
 ```
+
+Supported `approval` values are `not_required`, `first_run`, `always`,
+`typed`, `manual_only`, `every_run`, and `never`. The Go CLI and TypeScript
+schema reject unknown values. For repo-defined commands, omitted approval
+defaults to `every_run`, and `not_required` is not treated as automatic
+approval.
 
 ## Check Format
 

@@ -5,7 +5,7 @@
 ```bash
 pnpm db:test:up
 pnpm db:test:migrate
-DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:55432/devdoctor pnpm db:seed
+TOKEN_HASH_SECRET=devdoctor-local-smoke-token-hash-secret DATABASE_URL=postgresql://devdoctor:devdoctor@localhost:55432/devdoctor pnpm db:seed
 ```
 
 The seed prints demo org, project IDs, and a local demo project token.
@@ -16,11 +16,11 @@ Set:
 
 ```bash
 DEVDOCTOR_BETA_INVITE_CODE=change-me
-DEVDOCTOR_BETA_ORG_ID=<org-id>
-DEVDOCTOR_BETA_DEFAULT_ROLE=maintainer
+DEVDOCTOR_BETA_INVITE_ORG_ID=<org-id>
+DEVDOCTOR_BETA_INVITE_ROLE=developer
 ```
 
-Users log in through `/login`. Production OIDC is deferred.
+Users log in through `/login`. The configured org is authoritative, and failed login attempts are audited without storing the invite code. Production OIDC is deferred.
 
 ## Create Project Tokens
 

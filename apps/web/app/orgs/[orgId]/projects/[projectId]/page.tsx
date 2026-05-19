@@ -11,30 +11,27 @@ export const dynamic = "force-dynamic";
 export default async function ProjectDetailPage({
   params,
 }: {
-  params: { orgId: string; projectId: string };
+  params: Promise<{ orgId: string; projectId: string }>;
 }) {
+  const { orgId, projectId } = await params;
   const [projectData, healthData] = await Promise.all([
-    apiGet<{ project: Project }>(
-      `/v1/orgs/${params.orgId}/projects/${params.projectId}`,
-    ),
+    apiGet<{ project: Project }>(`/v1/orgs/${orgId}/projects/${projectId}`),
     apiGet<{ health: Health }>(
-      `/v1/orgs/${params.orgId}/projects/${params.projectId}/health`,
+      `/v1/orgs/${orgId}/projects/${projectId}/health`,
     ),
   ]);
   const project = projectData?.project;
   const health = healthData?.health;
   return (
     <>
-      <h2 className="page-title">
-        Project {project?.name ?? params.projectId}
-      </h2>
+      <h2 className="page-title">Project {project?.name ?? projectId}</h2>
       <p className="page-subtitle">
-        Org {params.orgId} setup checks, trends, and current failure profile.
+        Org {orgId} setup checks, trends, and current failure profile.
       </p>
       <StackBadges
         stacks={health?.stackTags ?? []}
-        orgId={params.orgId}
-        projectId={params.projectId}
+        orgId={orgId}
+        projectId={projectId}
       />
       <div className="grid">
         <ProjectHealthCard
@@ -57,12 +54,12 @@ export default async function ProjectDetailPage({
       </div>
       <CheckRunTable
         runs={health?.recentRuns ?? []}
-        orgId={params.orgId}
-        projectId={params.projectId}
+        orgId={orgId}
+        projectId={projectId}
       />
       <TopFailuresList failures={health?.topFailures ?? []} />
       <RecommendationCard failures={health?.topFailures ?? []} />
-      <UploadInstructions orgId={params.orgId} projectId={params.projectId} />
+      <UploadInstructions orgId={orgId} projectId={projectId} />
     </>
   );
 }

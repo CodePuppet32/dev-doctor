@@ -8,28 +8,29 @@ export default async function RunsPage({
   params,
   searchParams,
 }: {
-  params: { orgId: string; projectId: string };
-  searchParams: RunFilterValues;
+  params: Promise<{ orgId: string; projectId: string }>;
+  searchParams: Promise<RunFilterValues>;
 }) {
-  const filters = normalizeFilters(searchParams);
+  const [{ orgId, projectId }, resolvedSearchParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+  const filters = normalizeFilters(resolvedSearchParams);
   const data = await apiGet<{ checkRuns: CheckRun[] }>(
-    appendQuery(
-      `/v1/orgs/${params.orgId}/projects/${params.projectId}/check-runs`,
-      filters,
-    ),
+    appendQuery(`/v1/orgs/${orgId}/projects/${projectId}/check-runs`, filters),
   );
   const runs = data?.checkRuns ?? [];
   return (
     <>
       <h2 className="page-title">Check Runs</h2>
       <p className="page-subtitle">
-        Sanitized runs for {params.projectId} in {params.orgId}.
+        Sanitized runs for {projectId} in {orgId}.
       </p>
-      <RunFilters values={searchParams} />
+      <RunFilters values={resolvedSearchParams} />
       <CheckRunTable
         runs={runs}
-        orgId={params.orgId}
-        projectId={params.projectId}
+        orgId={orgId}
+        projectId={projectId}
         filtered={hasFilters(filters)}
       />
     </>

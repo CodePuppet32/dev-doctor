@@ -32,7 +32,7 @@ export interface RunFilterValues {
 
 export function RunFilters({ values }: { values: RunFilterValues }) {
   return (
-    <form className="filter-form" aria-label="Run filters">
+    <form className="filter-form" aria-label="Run filters" method="get">
       <label>
         Provider
         <select name="provider_id" defaultValue={values.provider_id ?? ""}>

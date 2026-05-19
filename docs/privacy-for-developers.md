@@ -11,6 +11,10 @@ DevDoctor is local-first. The CLI can provide value without uploading anything.
 - OS/arch and CLI version
 - Project stack tags derived from sanitized metadata
 
+The controlled beta API uses server-owned strict telemetry policy. Project
+tokens and upload payloads cannot enable raw output, sensitive key names,
+machine metadata, or developer identifiers.
+
 ## Never Collected
 
 - Env values
@@ -36,4 +40,4 @@ Project tokens use the `ddp_` prefix and are stored as HMAC hashes. CLI session 
 
 ## Evidence Sensitivity
 
-Evidence is classified before upload. The API rejects secret values, blocked evidence, DSN-like values, token-like values, and raw output unless policy explicitly allows a safe class.
+Evidence is classified before upload. The API rejects secret values, blocked evidence, DSN-like values, token-like values, raw output, sensitive key names, local machine metadata, and developer identifiers under beta defaults.

@@ -21,7 +21,10 @@ export function ProjectTokenManager({
 
   async function refresh() {
     setError(null);
-    const response = await fetch(tokenUrl(), { cache: "no-store" });
+    const response = await fetch(tokenUrl(), {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
     if (!response.ok) {
       setError("Unable to load project tokens.");
       return;
@@ -35,6 +38,7 @@ export function ProjectTokenManager({
     setCreatedToken(null);
     const response = await fetch(tokenUrl(), {
       method: "POST",
+      credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         name,
@@ -57,6 +61,7 @@ export function ProjectTokenManager({
     setError(null);
     const response = await fetch(`${tokenUrl()}/${tokenId}`, {
       method: "DELETE",
+      credentials: "same-origin",
     });
     if (!response.ok) {
       setError("Unable to revoke project token.");

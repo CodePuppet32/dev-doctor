@@ -1,15 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { apiBaseUrl, sessionCookieName } from "@/lib/api";
+import { rejectUntrustedMutationOrigin } from "@/lib/server-security";
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { orgId: string; projectId: string; tokenId: string } },
+  {
+    params,
+  }: { params: Promise<{ orgId: string; projectId: string; tokenId: string }> },
 ) {
-  if (isCrossOrigin(request)) {
-    return NextResponse.json(
-      { error: { code: "CSRF_REJECTED" } },
-      { status: 403 },
-    );
+  const resolvedParams = await params;
+  const csrf = rejectUntrustedMutationOrigin(request);
+  if (csrf) {
+    return csrf;
   }
   const token = request.cookies.get(sessionCookieName())?.value;
   if (!token) {
@@ -20,10 +22,10 @@ export async function DELETE(
   }
   const response = await fetch(
     `${apiBaseUrl()}/v1/orgs/${encodeURIComponent(
-      params.orgId,
-    )}/projects/${encodeURIComponent(params.projectId)}/tokens/${encodeURIComponent(
-      params.tokenId,
-    )}`,
+      resolvedParams.orgId,
+    )}/projects/${encodeURIComponent(
+      resolvedParams.projectId,
+    )}/tokens/${encodeURIComponent(resolvedParams.tokenId)}`,
     {
       method: "DELETE",
       headers: { authorization: `Bearer ${token}` },
@@ -37,9 +39,4 @@ export async function DELETE(
         response.headers.get("content-type") ?? "application/json",
     },
   });
-}
-
-function isCrossOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  return Boolean(origin && new URL(origin).host !== new URL(request.url).host);
 }

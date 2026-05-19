@@ -44,9 +44,16 @@ If `NODE_ENV=production`, the API refuses startup with development auth unless `
 The dashboard has invite-code beta login at `/login`. The API endpoint is `POST /v1/auth/beta/login` and requires:
 
 - `DEVDOCTOR_BETA_INVITE_CODE`
-- `DEVDOCTOR_BETA_ORG_ID` unless an org ID is submitted
+- `DEVDOCTOR_BETA_INVITE_ORG_ID`
+- `DEVDOCTOR_BETA_INVITE_ROLE`
 
-Successful browser login creates a hashed `ddc_` session in the existing CLI session table and the web app stores the returned token in an HTTP-only `SameSite=Lax` cookie. Dashboard token-management writes go through same-origin Next route handlers that attach the bearer token server-side and reject cross-origin mutation attempts.
+The configured invite org is authoritative; the browser cannot choose another org. Use `developer` or `viewer` for controlled pilots. `maintainer`, `admin`, and `owner` are rejected unless `DEVDOCTOR_BETA_ALLOW_ELEVATED_INVITE_ROLE=1` is set intentionally.
+
+Successful browser login creates a hashed `ddc_` session in the existing CLI session table and the web app stores the returned token in an HTTP-only `SameSite=Lax` cookie. The cookie is `Secure` when `NODE_ENV=production`. Dashboard token-management writes go through same-origin Next route handlers that attach the bearer token server-side and reject missing or cross-origin `Origin` headers. Failed beta login attempts are audited without storing invite-code values.
+
+## Token Hash Secret
+
+`TOKEN_HASH_SECRET` is required outside `NODE_ENV=test`, and production startup refuses the built-in local default. Changing this secret invalidates existing CLI sessions, browser sessions, device codes, and project tokens because only HMAC hashes are stored.
 
 ## Production TODOs
 

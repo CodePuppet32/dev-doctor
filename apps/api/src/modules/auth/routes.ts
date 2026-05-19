@@ -1,9 +1,11 @@
 import type { FastifyInstance } from "fastify";
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import {
   canReadOrg,
   isAuthenticated,
   requireAuthenticated,
+  type Role,
 } from "../../lib/authz.js";
 import type { CheckRunStore } from "../../lib/store.js";
 import { toErrorResponse } from "../../lib/errors.js";
@@ -310,7 +312,24 @@ export async function registerAuthRoutes(
       );
     }
     const body = betaLoginSchema.parse(request.body);
-    if (body.inviteCode !== configuredInvite) {
+    const configuredOrgId = betaInviteOrgId();
+    if (!inviteCodesMatch(body.inviteCode, configuredInvite)) {
+      if (
+        !enforceRateLimit(request, reply, {
+          bucket: "auth-beta-login-failure",
+          key: `${request.ip}:${body.email.toLowerCase()}`,
+          limit: 5,
+          windowMs: 60_000,
+        })
+      ) {
+        return;
+      }
+      await auditBetaLoginFailure(store, {
+        orgId: configuredOrgId,
+        reason: "invalid_invite",
+        email: body.email,
+        requestId: request.id,
+      });
       return reply.status(401).send(
         toErrorResponse({
           code: "UNAUTHORIZED",
@@ -319,8 +338,61 @@ export async function registerAuthRoutes(
         }),
       );
     }
-    const orgId = body.orgId ?? process.env.DEVDOCTOR_BETA_ORG_ID;
+    const role = betaInviteRole();
+    if (!configuredOrgId) {
+      await auditBetaLoginFailure(store, {
+        orgId: configuredOrgId,
+        reason: "missing_invite_org",
+        email: body.email,
+        requestId: request.id,
+      });
+      return reply.status(400).send(
+        toErrorResponse({
+          code: "BETA_ORG_REQUIRED",
+          message:
+            "DEVDOCTOR_BETA_INVITE_ORG_ID must name the seeded beta organization.",
+          requestId: request.id,
+        }),
+      );
+    }
+    if (role.error) {
+      await auditBetaLoginFailure(store, {
+        orgId: configuredOrgId,
+        reason: role.reason,
+        email: body.email,
+        requestId: request.id,
+      });
+      return reply.status(400).send(
+        toErrorResponse({
+          code: role.code,
+          message: role.message,
+          requestId: request.id,
+        }),
+      );
+    }
+    if (body.orgId && body.orgId !== configuredOrgId) {
+      await auditBetaLoginFailure(store, {
+        orgId: configuredOrgId,
+        reason: "org_mismatch",
+        email: body.email,
+        requestId: request.id,
+      });
+      return reply.status(403).send(
+        toErrorResponse({
+          code: "FORBIDDEN",
+          message: "The invite code is not valid for that organization.",
+          requestId: request.id,
+        }),
+      );
+    }
+    const orgId = configuredOrgId;
     if (!orgId || !(await store.getOrganization(orgId))) {
+      await auditBetaLoginFailure(store, {
+        orgId,
+        reason: "missing_seed_org",
+        email: body.email,
+        requestId: request.id,
+      });
       return reply.status(400).send(
         toErrorResponse({
           code: "BETA_ORG_REQUIRED",
@@ -333,8 +405,11 @@ export async function registerAuthRoutes(
       email: body.email,
       displayName: body.displayName,
     });
-    const role = betaDefaultRole();
-    await store.upsertMembership({ orgId, userId: user.id, role });
+    const membership = await store.upsertMembership({
+      orgId,
+      userId: user.id,
+      role: role.role,
+    });
     const token = generateCliToken();
     const session = await store.createCliSession({
       userId: user.id,
@@ -351,10 +426,10 @@ export async function registerAuthRoutes(
       actorType: "user",
       actorId: user.id,
       authMethod: "cli_session",
-      action: "login",
+      action: "beta_login.succeeded",
       targetType: "browser_session",
       targetId: session.id,
-      metadata: { tokenPrefix: session.prefix, role },
+      metadata: { tokenPrefix: session.prefix, role: role.role },
       requestId: request.id,
     });
     await store.createAuditLog({
@@ -366,7 +441,33 @@ export async function registerAuthRoutes(
       action: "browser_session.created",
       targetType: "browser_session",
       targetId: session.id,
-      metadata: { tokenPrefix: session.prefix, role },
+      metadata: { tokenPrefix: session.prefix, role: role.role },
+      requestId: request.id,
+    });
+    if (membership) {
+      await store.createAuditLog({
+        orgId,
+        actorUserId: user.id,
+        actorType: "user",
+        actorId: user.id,
+        authMethod: "cli_session",
+        action: "membership.upserted",
+        targetType: "membership",
+        targetId: membership.id,
+        metadata: { role: role.role, source: "beta_invite" },
+        requestId: request.id,
+      });
+    }
+    await store.createAuditLog({
+      orgId,
+      actorUserId: user.id,
+      actorType: "user",
+      actorId: user.id,
+      authMethod: "cli_session",
+      action: "login",
+      targetType: "browser_session",
+      targetId: session.id,
+      metadata: { tokenPrefix: session.prefix, role: role.role },
       requestId: request.id,
     });
     return {
@@ -374,7 +475,7 @@ export async function registerAuthRoutes(
       token_type: "Bearer",
       expires_in: cliSessionExpiresInSeconds,
       user: { id: user.id, email: user.email, displayName: user.display_name },
-      memberships: [{ org_id: orgId, role }],
+      memberships: [{ org_id: orgId, role: role.role }],
     };
   });
 
@@ -467,21 +568,82 @@ async function approvingUser(
   return null;
 }
 
-function betaDefaultRole():
-  | "owner"
-  | "admin"
-  | "maintainer"
-  | "developer"
-  | "viewer" {
-  const role = process.env.DEVDOCTOR_BETA_DEFAULT_ROLE;
-  if (
-    role === "owner" ||
-    role === "admin" ||
-    role === "maintainer" ||
-    role === "developer" ||
-    role === "viewer"
-  ) {
-    return role;
+function betaInviteOrgId(): string | undefined {
+  return process.env.DEVDOCTOR_BETA_INVITE_ORG_ID;
+}
+
+function betaInviteRole():
+  | { role: Role; error?: false }
+  | {
+      error: true;
+      code: string;
+      message: string;
+      reason: string;
+    } {
+  const role = process.env.DEVDOCTOR_BETA_INVITE_ROLE;
+  if (!role) {
+    return {
+      error: true,
+      code: "BETA_INVITE_ROLE_REQUIRED",
+      message: "DEVDOCTOR_BETA_INVITE_ROLE must be configured.",
+      reason: "missing_invite_role",
+    };
   }
-  return "maintainer";
+  if (!["owner", "admin", "maintainer", "developer", "viewer"].includes(role)) {
+    return {
+      error: true,
+      code: "BETA_INVITE_ROLE_INVALID",
+      message: "DEVDOCTOR_BETA_INVITE_ROLE is invalid.",
+      reason: "invalid_invite_role",
+    };
+  }
+  if (
+    (role === "owner" || role === "admin" || role === "maintainer") &&
+    process.env.DEVDOCTOR_BETA_ALLOW_ELEVATED_INVITE_ROLE !== "1"
+  ) {
+    return {
+      error: true,
+      code: "BETA_INVITE_ROLE_TOO_HIGH",
+      message:
+        "Elevated beta invite roles require DEVDOCTOR_BETA_ALLOW_ELEVATED_INVITE_ROLE=1.",
+      reason: "elevated_invite_role_blocked",
+    };
+  }
+  return { role: role as Role };
+}
+
+function inviteCodesMatch(received: string, expected: string): boolean {
+  const receivedBuffer = Buffer.from(received);
+  const expectedBuffer = Buffer.from(expected);
+  return (
+    receivedBuffer.length === expectedBuffer.length &&
+    timingSafeEqual(receivedBuffer, expectedBuffer)
+  );
+}
+
+async function auditBetaLoginFailure(
+  store: CheckRunStore,
+  input: {
+    orgId?: string;
+    reason: string;
+    email?: string;
+    requestId?: string;
+  },
+): Promise<void> {
+  if (!input.orgId) {
+    return;
+  }
+  await store.createAuditLog({
+    orgId: input.orgId,
+    actorType: "anonymous",
+    actorId: "anonymous",
+    authMethod: "none",
+    action: "beta_login.failed",
+    targetType: "browser_session",
+    metadata: {
+      reason: input.reason,
+      emailDomain: input.email?.split("@")[1]?.toLowerCase(),
+    },
+    requestId: input.requestId,
+  });
 }

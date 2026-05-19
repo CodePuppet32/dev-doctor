@@ -22,7 +22,7 @@ DevDoctor does not provide remote shell execution on developer machines. The Saa
 
 ## Secret Handling
 
-Env values, private tokens, raw command output, and blocked evidence are not uploadable by default. `secret_value` and `blocked` are never accepted by the API. `sensitive_key_name` upload is configurable and disabled by default.
+Env values, private tokens, raw command output, and blocked evidence are not uploadable by default. `secret_value` and `blocked` are never accepted by the API. In the hosted controlled beta, `raw_output`, `sensitive_key_name`, local machine metadata, and developer identifiers are rejected unless a future server-owned policy explicitly allows them after privacy review.
 
 Phase 5 adds scoped beta auth. Project tokens use the `ddp_` prefix, are stored hashed, and can only access their own project with explicit scopes. CLI sessions use the `ddc_` prefix, are also stored hashed, and resolve to user memberships. Development auth is disabled unless `DEVDOCTOR_AUTH_MODE=development` is explicitly configured.
 

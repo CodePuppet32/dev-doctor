@@ -29,6 +29,11 @@ DELETE /v1/orgs/:orgId/projects/:projectId/tokens/:tokenId
 
 Create response includes the full token once. List responses include only display metadata.
 
+Dashboard browser operations use same-origin Next routes under `/api/orgs/...`
+so the HTTP-only dashboard session cookie is read server-side and never exposed
+to browser JavaScript. Mutating proxy routes reject missing or cross-origin
+`Origin` headers.
+
 ## CLI Usage
 
 ```bash

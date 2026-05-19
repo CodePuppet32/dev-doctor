@@ -73,18 +73,18 @@ The design remains consistent with local-first and no-remote-execution principle
 
 ## Top 10 Risks
 
-| Rank | Severity | Risk | Evidence | Beta impact |
-|---:|---|---|---|---|
-| 1 | critical | Client can influence upload telemetry policy. | `apps/api/src/modules/check-runs/routes.ts` accepts `orgPolicy.telemetry` from request body. | A token holder can opt into raw output or sensitive key-name upload without server-side org policy. |
-| 2 | critical | Hosted API can run with memory store accidentally. | `apps/api/src/lib/store.ts` falls back to `createMemoryStore()` when `DATABASE_URL` is absent. | Data loss, fake readiness, and audit/token state disappearing on restart. |
-| 3 | critical | Token hash secret has a default. | `apps/api/src/lib/token-security.ts` uses `DEFAULT_HASH_SECRET`. | If deployed unchanged, token hashes are less meaningful and token invalidation assumptions break. |
-| 4 | high | Dashboard project token UI bypasses session-aware proxy. | `ProjectTokenManager` fetches `tokenUrl()` directly from browser. | Token list/create/revoke fails unless API is in development auth or CORS/session assumptions are relaxed. |
-| 5 | high | Release dry run likely fails or ships incomplete archives. | `.goreleaser.yml` includes missing `docs/cli-distribution.md`. | CLI beta install instructions and archive contents are not ready. |
-| 6 | high | Shared beta invite code creates memberships. | `/v1/auth/beta/login` upserts user membership and defaults role to `maintainer`. | Invite leak grants broad beta access. |
-| 7 | high | Dashboard has no meaningful tests. | `apps/web/package.json` uses `--passWithNoTests`. | Auth, token UI, filters, and privacy display can regress unnoticed. |
-| 8 | medium | Consent vocabulary drifts between Go and TypeScript schemas. | TS schema accepts `every_run` and `never`; Go consent constants do not. | Cross-language config validation can disagree. |
-| 9 | medium | RLS strategy is not enforced yet. | Migrations enable RLS but do not install policies. | Application bugs can still cause tenant leakage. |
-| 10 | medium | Rate limiting is in-memory. | `apps/api/src/lib/rate-limit.ts` stores buckets in a process map. | Limits reset on restart and do not work across replicas. |
+| Rank | Severity | Risk                                                         | Evidence                                                                                       | Beta impact                                                                                               |
+| ---: | -------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+|    1 | critical | Client can influence upload telemetry policy.                | `apps/api/src/modules/check-runs/routes.ts` accepts `orgPolicy.telemetry` from request body.   | A token holder can opt into raw output or sensitive key-name upload without server-side org policy.       |
+|    2 | critical | Hosted API can run with memory store accidentally.           | `apps/api/src/lib/store.ts` falls back to `createMemoryStore()` when `DATABASE_URL` is absent. | Data loss, fake readiness, and audit/token state disappearing on restart.                                 |
+|    3 | critical | Token hash secret has a default.                             | `apps/api/src/lib/token-security.ts` uses `DEFAULT_HASH_SECRET`.                               | If deployed unchanged, token hashes are less meaningful and token invalidation assumptions break.         |
+|    4 | high     | Dashboard project token UI bypasses session-aware proxy.     | `ProjectTokenManager` fetches `tokenUrl()` directly from browser.                              | Token list/create/revoke fails unless API is in development auth or CORS/session assumptions are relaxed. |
+|    5 | high     | Release dry run likely fails or ships incomplete archives.   | `.goreleaser.yml` includes missing `docs/cli-distribution.md`.                                 | CLI beta install instructions and archive contents are not ready.                                         |
+|    6 | high     | Shared beta invite code creates memberships.                 | `/v1/auth/beta/login` upserts user membership and defaults role to `maintainer`.               | Invite leak grants broad beta access.                                                                     |
+|    7 | high     | Dashboard has no meaningful tests.                           | `apps/web/package.json` uses `--passWithNoTests`.                                              | Auth, token UI, filters, and privacy display can regress unnoticed.                                       |
+|    8 | medium   | Consent vocabulary drifts between Go and TypeScript schemas. | TS schema accepts `every_run` and `never`; Go consent constants do not.                        | Cross-language config validation can disagree.                                                            |
+|    9 | medium   | RLS strategy is not enforced yet.                            | Migrations enable RLS but do not install policies.                                             | Application bugs can still cause tenant leakage.                                                          |
+|   10 | medium   | Rate limiting is in-memory.                                  | `apps/api/src/lib/rate-limit.ts` stores buckets in a process map.                              | Limits reset on restart and do not work across replicas.                                                  |
 
 ## Top 10 Recommended Fixes
 
@@ -111,18 +111,18 @@ The design remains consistent with local-first and no-remote-execution principle
 
 ## Go/No-Go Beta Criteria
 
-| Criterion | Go threshold | Current assessment |
-|---|---|---|
-| Local CLI runs without network/auth | `check --no-upload` and `ci validate` pass in CI smoke for Node and Python fixtures. | Mostly met via `.github/workflows/ci.yml`. |
-| Upload privacy | API rejects `secret_value`, `blocked`, raw output by default, and clients cannot self-authorize raw output. | Not met until telemetry policy is server-owned. |
-| Token safety | No production default hash secret; project tokens shown once, hashed, scoped, revocable, expired tokens rejected. | Partially met; default secret remains blocker. |
-| Tenant isolation | Org/project routes enforce membership/project-token scope; cross-org tests run against memory and Postgres. | Mostly met, but RLS still deferred. |
-| Dashboard beta auth | Login, session cookie, server-side API reads, token management, logout all work behind tests. | Partially met; token manager bypasses proxy and web tests missing. |
-| Release packaging | CLI artifacts for macOS/Linux/Windows build, checksums generated, install docs included, version metadata embedded. | Partially met; missing distribution doc blocks confidence. |
-| Database readiness | Migrations deploy cleanly in CI and readiness checks the active DB. | Mostly met if CI lane is required. |
-| Operational safety | Production refuses development auth, missing DB, and missing token hash secret. | Partially met; auth safety exists, DB/hash fail-closed missing. |
-| Beta smoke | End-to-end local beta script validates API, web, seed, upload, token UI, audit log. | Not met as a single verified smoke. |
-| Documentation | Auth, upload, project tokens, release/install, deployment, rollback, support docs match behavior. | Partially met; release and browser auth docs lag code. |
+| Criterion                           | Go threshold                                                                                                        | Current assessment                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Local CLI runs without network/auth | `check --no-upload` and `ci validate` pass in CI smoke for Node and Python fixtures.                                | Mostly met via `.github/workflows/ci.yml`.                         |
+| Upload privacy                      | API rejects `secret_value`, `blocked`, raw output by default, and clients cannot self-authorize raw output.         | Not met until telemetry policy is server-owned.                    |
+| Token safety                        | No production default hash secret; project tokens shown once, hashed, scoped, revocable, expired tokens rejected.   | Partially met; default secret remains blocker.                     |
+| Tenant isolation                    | Org/project routes enforce membership/project-token scope; cross-org tests run against memory and Postgres.         | Mostly met, but RLS still deferred.                                |
+| Dashboard beta auth                 | Login, session cookie, server-side API reads, token management, logout all work behind tests.                       | Partially met; token manager bypasses proxy and web tests missing. |
+| Release packaging                   | CLI artifacts for macOS/Linux/Windows build, checksums generated, install docs included, version metadata embedded. | Partially met; missing distribution doc blocks confidence.         |
+| Database readiness                  | Migrations deploy cleanly in CI and readiness checks the active DB.                                                 | Mostly met if CI lane is required.                                 |
+| Operational safety                  | Production refuses development auth, missing DB, and missing token hash secret.                                     | Partially met; auth safety exists, DB/hash fail-closed missing.    |
+| Beta smoke                          | End-to-end local beta script validates API, web, seed, upload, token UI, audit log.                                 | Not met as a single verified smoke.                                |
+| Documentation                       | Auth, upload, project tokens, release/install, deployment, rollback, support docs match behavior.                   | Partially met; release and browser auth docs lag code.             |
 
 ## Phase 6 Priority Recommendation
 
@@ -135,3 +135,42 @@ Phase 6 should prioritize beta trust boundaries over feature breadth:
 5. CI must prove the real Postgres path, not only memory store behavior.
 
 Everything else is Phase 7 or later unless it blocks these gates.
+
+## Phase 7A Remediation Status
+
+Status date: 2026-05-19.
+
+The Phase 6 no-go review above remains the historical baseline. Phase 7A
+remediated the blocker set needed for a small controlled pilot:
+
+- Closed top risks 1-4 by making check-run telemetry policy server-owned,
+  failing production/hosted startup without persistence and a non-default
+  `TOKEN_HASH_SECRET`, and routing dashboard project-token operations through
+  same-origin Next proxy routes.
+- Mitigated top risk 5 by adding `docs/cli-distribution.md` and keeping it in
+  the GoReleaser archive. Local dry-run still requires Go; CI is the release
+  lane for this workstation.
+- Closed top risks 6-8 by constraining invite auth, adding meaningful web
+  tests, and aligning Go/TypeScript consent values.
+- Added hosted deployment, migration, rollback, beta smoke, auth, token,
+  telemetry, and privacy documentation updates.
+- Added webhook fail-closed behavior for hosted GitHub webhooks and a disabled
+  Stripe placeholder.
+
+Proof files/tests:
+
+- API privacy/persistence/token/audit tests: `apps/api/test/api.test.ts`
+- Dashboard session/proxy/UI tests: `apps/web/test/api.test.ts`,
+  `apps/web/test/routes.test.ts`, `apps/web/test/dashboard.test.tsx`
+- Webhook tests: `apps/webhook/test/github-signature.test.ts`
+- Consent schema tests: `packages/config-schema/test/schema.test.ts`,
+  `cli/internal/config/loader_test.go`,
+  `cli/internal/core/execution/runner_test.go`
+- Runbooks/docs: `docs/hosted-beta-deployment.md`,
+  `docs/migration-runbook.md`, `docs/rollback-runbook.md`,
+  `docs/cli-distribution.md`, `docs/beta-smoke-test.md`
+
+Still open for later phases: concrete database RLS policies, Redis/edge-backed
+rate limiting, multi-OS artifact execution smoke, retention cleanup, generated
+OpenAPI, and UI polish. These remain acceptable for controlled beta only when
+the hosted deployment follows the fail-closed Phase 7A runbooks.

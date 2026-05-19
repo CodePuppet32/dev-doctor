@@ -25,9 +25,12 @@ The script:
 5. Starts the API if `/health` is not already reachable.
 6. Runs and uploads a Node/Docker Compose check.
 7. Creates a scoped token and uploads a Python check.
-8. Queries readiness, health, top failures, and stack endpoints.
-9. Checks that a secret canary is not returned in stored check-run data.
-10. Prints the dashboard URL.
+8. Queries readiness, health, top failures, stack, and check-run endpoints.
+9. Revokes the Python project token.
+10. Verifies the revoked token fails with HTTP 401.
+11. Queries audit logs for upload, token revoke, and failed token auth events.
+12. Checks that a secret canary is not returned in stored check-run data.
+13. Prints the dashboard URL.
 
 PowerShell setup helper:
 

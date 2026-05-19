@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "start": "node dist/src/main.js",
     "test": "vitest run --exclude=dist/** --exclude=test/integration/**",
-    "test:integration": "vitest run test/integration/**/*.test.ts",
+    "test:integration": "vitest run test/integration/postgres.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

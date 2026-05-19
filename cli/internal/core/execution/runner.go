@@ -9,6 +9,9 @@ type Decision struct {
 type ConsentPolicy struct{}
 
 func (ConsentPolicy) RequiredConsent(command CommandSpec) ConsentMode {
+	if command.Consent == ConsentNever {
+		return ConsentNever
+	}
 	if command.Consent == ConsentManualOnly {
 		return ConsentManualOnly
 	}
@@ -19,6 +22,15 @@ func (ConsentPolicy) RequiredConsent(command CommandSpec) ConsentMode {
 		return ConsentTyped
 	}
 	if command.Shell {
+		return ConsentAlways
+	}
+	if command.Consent == ConsentEveryRun {
+		return ConsentAlways
+	}
+	if command.Consent == ConsentTyped {
+		return ConsentTyped
+	}
+	if command.Consent == ConsentAlways {
 		return ConsentAlways
 	}
 	if command.Source == SourceRepoConfig {
@@ -36,6 +48,9 @@ func (ConsentPolicy) RequiredConsent(command CommandSpec) ConsentMode {
 		return ConsentAlways
 	}
 	if command.Source == SourceBuiltIn && command.Risk == "read_only" {
+		return ConsentNotRequired
+	}
+	if command.Consent == ConsentNotRequired {
 		return ConsentNotRequired
 	}
 	if command.Consent != "" {
@@ -66,6 +81,8 @@ func (p ConsentPolicy) Decide(repoIdentity string, command CommandSpec, store Co
 		return Decision{AllowedAutomatically: false, RequiredConsent: required, Reason: "typed confirmation required"}
 	case ConsentManualOnly:
 		return Decision{AllowedAutomatically: false, RequiredConsent: required, Reason: "manual-only action"}
+	case ConsentNever:
+		return Decision{AllowedAutomatically: false, RequiredConsent: required, Reason: "command is blocked by consent policy"}
 	default:
 		return Decision{AllowedAutomatically: false, RequiredConsent: ConsentAlways, Reason: "unknown consent mode"}
 	}

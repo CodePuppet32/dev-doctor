@@ -219,12 +219,11 @@ function result(
 }
 
 function hashToken(token: string): string {
-  return createHmac(
-    "sha256",
-    process.env.TOKEN_HASH_SECRET ?? "devdoctor-local-beta-token-hash-secret",
-  )
-    .update(token)
-    .digest("hex");
+  const secret = process.env.TOKEN_HASH_SECRET;
+  if (!secret) {
+    throw new Error("TOKEN_HASH_SECRET is required before seeding tokens.");
+  }
+  return createHmac("sha256", secret).update(token).digest("hex");
 }
 
 main()

@@ -5,6 +5,7 @@
 Required for Prisma/Postgres runtime:
 
 - `DATABASE_URL`
+- `TOKEN_HASH_SECRET` outside `NODE_ENV=test`
 
 Recommended for local beta:
 
@@ -17,7 +18,9 @@ Recommended for local beta:
 - `TOKEN_HASH_SECRET`
 - `DEVDOCTOR_CHECK_RUN_RETENTION_DAYS`
 
-`TOKEN_HASH_SECRET` is used to hash CLI sessions, device codes, and project tokens. Changing it invalidates existing tokens.
+`TOKEN_HASH_SECRET` is used to hash CLI sessions, device codes, and project tokens. Production and hosted beta must set a non-default value. Changing it invalidates existing CLI sessions, browser sessions, device codes, and project tokens.
+
+Use `DEVDOCTOR_STORE=memory` only for explicit local development outside production. `NODE_ENV=production`, `DEVDOCTOR_REQUIRE_PERSISTENCE=true`, and hosted beta mode require Postgres and refuse memory storage.
 
 ## Startup
 
@@ -27,6 +30,7 @@ The API logs service name, environment, auth mode, DB configuration, Redis confi
 
 - `GET /health` is a lightweight process check.
 - `GET /ready` verifies the active store. Prisma mode runs a simple DB query.
+- When persistence is required but unavailable, startup fails or `/ready` returns HTTP 503.
 
 Readiness output never includes secrets.
 
@@ -43,8 +47,15 @@ The API records key beta events:
 - `device_code.approved`
 - `project_token.created`
 - `project_token.revoked`
+- `project_token.failed_auth`
+- `project_token.used_for_upload`
 - `check_run.uploaded`
 - `access.forbidden`
+- `beta_login.failed`
+- `beta_login.succeeded`
+- `organization.created`
+- `project.created`
+- `membership.upserted`
 - `auth.failure`
 
 Audit metadata avoids full tokens, raw evidence, env values, DSNs, and command output.

@@ -65,3 +65,37 @@ func TestDestructiveRiskRequiresTypedConfirmation(t *testing.T) {
 		t.Fatalf("unexpected destructive decision: %#v", decision)
 	}
 }
+
+func TestEveryRunAndNeverConsentModesAreExplicit(t *testing.T) {
+	everyRun := ConsentPolicy{}.Decide("repo", CommandSpec{
+		Argv:    []string{"pnpm", "install"},
+		Source:  SourceBuiltIn,
+		Risk:    engine.FixRiskNetworkOrInstallRequiresConsent,
+		Consent: ConsentEveryRun,
+	}, NewMemoryConsentStore())
+	if everyRun.AllowedAutomatically || everyRun.RequiredConsent != ConsentAlways {
+		t.Fatalf("every_run should require approval every time: %#v", everyRun)
+	}
+
+	never := ConsentPolicy{}.Decide("repo", CommandSpec{
+		Argv:    []string{"pnpm", "install"},
+		Source:  SourceRepoConfig,
+		Risk:    engine.FixRiskRepoCommandRequiresConsent,
+		Consent: ConsentNever,
+	}, NewMemoryConsentStore())
+	if never.AllowedAutomatically || never.RequiredConsent != ConsentNever {
+		t.Fatalf("never should block command execution: %#v", never)
+	}
+}
+
+func TestRepoCommandNotRequiredConsentDoesNotAutoApprove(t *testing.T) {
+	decision := ConsentPolicy{}.Decide("repo", CommandSpec{
+		Argv:    []string{"pnpm", "install"},
+		Source:  SourceRepoConfig,
+		Risk:    engine.FixRiskRepoCommandRequiresConsent,
+		Consent: ConsentNotRequired,
+	}, NewMemoryConsentStore())
+	if decision.AllowedAutomatically || decision.RequiredConsent == ConsentNotRequired {
+		t.Fatalf("repo command must not be auto-approved: %#v", decision)
+	}
+}

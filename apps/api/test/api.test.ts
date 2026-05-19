@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { assertOrgScoped } from "../src/lib/rls.js";
 import { calculateProjectHealth, topFailures } from "../src/lib/health.js";
-import { createMemoryStore } from "../src/lib/store.js";
-import { hashToken } from "../src/lib/token-security.js";
+import { createDefaultStore, createMemoryStore } from "../src/lib/store.js";
+import {
+  assertTokenHashSecretSafety,
+  DEFAULT_HASH_SECRET,
+  hashToken,
+} from "../src/lib/token-security.js";
 
 async function createScopedProject() {
   const app = await createApp({ authMode: "development" });
@@ -250,16 +254,68 @@ describe("api service", () => {
     restoreEnv("TOKEN_HASH_SECRET", previousHashSecret);
   });
 
+  it("fails closed for unsafe production persistence and token-secret settings", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const previousStore = process.env.DEVDOCTOR_STORE;
+    const previousApiStore = process.env.DEVDOCTOR_API_STORE;
+    const previousRequirePersistence =
+      process.env.DEVDOCTOR_REQUIRE_PERSISTENCE;
+    const previousHashSecret = process.env.TOKEN_HASH_SECRET;
+
+    process.env.NODE_ENV = "production";
+    delete process.env.TOKEN_HASH_SECRET;
+    expect(() => assertTokenHashSecretSafety()).toThrow(/required/);
+    process.env.TOKEN_HASH_SECRET = DEFAULT_HASH_SECRET;
+    expect(() => assertTokenHashSecretSafety()).toThrow(/built-in/);
+    process.env.TOKEN_HASH_SECRET = "prod-secret";
+    delete process.env.DATABASE_URL;
+    delete process.env.DEVDOCTOR_STORE;
+    delete process.env.DEVDOCTOR_API_STORE;
+    expect(() => createDefaultStore()).toThrow(/DATABASE_URL/);
+    process.env.DEVDOCTOR_STORE = "memory";
+    expect(() => createDefaultStore()).toThrow(/memory store/);
+
+    process.env.NODE_ENV = "development";
+    process.env.DEVDOCTOR_STORE = "memory";
+    delete process.env.DEVDOCTOR_REQUIRE_PERSISTENCE;
+    await expect(createDefaultStore().readiness?.()).resolves.toEqual({
+      db: "memory",
+    });
+    process.env.DEVDOCTOR_REQUIRE_PERSISTENCE = "true";
+    expect(() => createDefaultStore()).toThrow(/memory store/);
+
+    restoreEnv("NODE_ENV", previousNodeEnv);
+    restoreEnv("DATABASE_URL", previousDatabaseUrl);
+    restoreEnv("DEVDOCTOR_STORE", previousStore);
+    restoreEnv("DEVDOCTOR_API_STORE", previousApiStore);
+    restoreEnv("DEVDOCTOR_REQUIRE_PERSISTENCE", previousRequirePersistence);
+    restoreEnv("TOKEN_HASH_SECRET", previousHashSecret);
+  });
+
+  it("reports not ready when required persistence is unavailable", async () => {
+    const store = createMemoryStore();
+    store.readiness = async () => {
+      throw new Error("database unavailable");
+    };
+    const app = await createApp({ store });
+    const ready = await app.inject({ method: "GET", url: "/ready" });
+    expect(ready.statusCode).toBe(503);
+    expect(ready.json<{ ok: boolean }>().ok).toBe(false);
+  });
+
   it("runs invite-only beta browser login through hashed sessions", async () => {
     const previousInvite = process.env.DEVDOCTOR_BETA_INVITE_CODE;
-    const previousOrg = process.env.DEVDOCTOR_BETA_ORG_ID;
+    const previousOrg = process.env.DEVDOCTOR_BETA_INVITE_ORG_ID;
+    const previousRole = process.env.DEVDOCTOR_BETA_INVITE_ROLE;
     process.env.DEVDOCTOR_BETA_INVITE_CODE = "invite-test";
+    process.env.DEVDOCTOR_BETA_INVITE_ROLE = "developer";
     const store = createMemoryStore();
     const org = await store.createOrganization({
       name: "Beta Org",
       slug: `beta-${crypto.randomUUID()}`,
     });
-    process.env.DEVDOCTOR_BETA_ORG_ID = org.id;
+    process.env.DEVDOCTOR_BETA_INVITE_ORG_ID = org.id;
     const app = await createApp({ store });
     const login = await app.inject({
       method: "POST",
@@ -269,6 +325,10 @@ describe("api service", () => {
     expect(login.statusCode).toBe(200);
     const token = login.json<{ access_token: string }>().access_token;
     expect(token).toMatch(/^ddc_/);
+    expect(
+      login.json<{ memberships: Array<{ role: string }> }>().memberships[0]
+        ?.role,
+    ).toBe("developer");
     expect(JSON.stringify(await store.listAuditLogs(org.id))).not.toContain(
       token,
     );
@@ -288,10 +348,77 @@ describe("api service", () => {
       process.env.DEVDOCTOR_BETA_INVITE_CODE = previousInvite;
     }
     if (previousOrg === undefined) {
-      delete process.env.DEVDOCTOR_BETA_ORG_ID;
+      delete process.env.DEVDOCTOR_BETA_INVITE_ORG_ID;
     } else {
-      process.env.DEVDOCTOR_BETA_ORG_ID = previousOrg;
+      process.env.DEVDOCTOR_BETA_INVITE_ORG_ID = previousOrg;
     }
+    if (previousRole === undefined) {
+      delete process.env.DEVDOCTOR_BETA_INVITE_ROLE;
+    } else {
+      process.env.DEVDOCTOR_BETA_INVITE_ROLE = previousRole;
+    }
+  });
+
+  it("audits failed beta login without storing invite codes", async () => {
+    const previousInvite = process.env.DEVDOCTOR_BETA_INVITE_CODE;
+    const previousOrg = process.env.DEVDOCTOR_BETA_INVITE_ORG_ID;
+    const previousRole = process.env.DEVDOCTOR_BETA_INVITE_ROLE;
+    process.env.DEVDOCTOR_BETA_INVITE_CODE = "invite-test";
+    process.env.DEVDOCTOR_BETA_INVITE_ROLE = "developer";
+    const store = createMemoryStore();
+    const org = await store.createOrganization({
+      name: "Beta Org",
+      slug: `beta-${crypto.randomUUID()}`,
+    });
+    process.env.DEVDOCTOR_BETA_INVITE_ORG_ID = org.id;
+    const app = await createApp({ store });
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/v1/auth/beta/login",
+      payload: { email: "pilot@example.com", inviteCode: "wrong-code" },
+    });
+    expect(rejected.statusCode).toBe(401);
+    const auditLogs = await store.listAuditLogs(org.id);
+    expect(
+      auditLogs?.some((event) => event.action === "beta_login.failed"),
+    ).toBe(true);
+    expect(JSON.stringify(auditLogs)).not.toContain("wrong-code");
+    expect(JSON.stringify(auditLogs)).not.toContain("invite-test");
+
+    restoreEnv("DEVDOCTOR_BETA_INVITE_CODE", previousInvite);
+    restoreEnv("DEVDOCTOR_BETA_INVITE_ORG_ID", previousOrg);
+    restoreEnv("DEVDOCTOR_BETA_INVITE_ROLE", previousRole);
+  });
+
+  it("blocks elevated beta invite roles unless explicitly allowed", async () => {
+    const previousInvite = process.env.DEVDOCTOR_BETA_INVITE_CODE;
+    const previousOrg = process.env.DEVDOCTOR_BETA_INVITE_ORG_ID;
+    const previousRole = process.env.DEVDOCTOR_BETA_INVITE_ROLE;
+    const previousAllow = process.env.DEVDOCTOR_BETA_ALLOW_ELEVATED_INVITE_ROLE;
+    process.env.DEVDOCTOR_BETA_INVITE_CODE = "invite-test";
+    process.env.DEVDOCTOR_BETA_INVITE_ROLE = "owner";
+    delete process.env.DEVDOCTOR_BETA_ALLOW_ELEVATED_INVITE_ROLE;
+    const store = createMemoryStore();
+    const org = await store.createOrganization({
+      name: "Beta Org",
+      slug: `beta-${crypto.randomUUID()}`,
+    });
+    process.env.DEVDOCTOR_BETA_INVITE_ORG_ID = org.id;
+    const app = await createApp({ store });
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/v1/auth/beta/login",
+      payload: { email: "pilot@example.com", inviteCode: "invite-test" },
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json<{ error: { code: string } }>().error.code).toBe(
+      "BETA_INVITE_ROLE_TOO_HIGH",
+    );
+
+    restoreEnv("DEVDOCTOR_BETA_INVITE_CODE", previousInvite);
+    restoreEnv("DEVDOCTOR_BETA_INVITE_ORG_ID", previousOrg);
+    restoreEnv("DEVDOCTOR_BETA_INVITE_ROLE", previousRole);
+    restoreEnv("DEVDOCTOR_BETA_ALLOW_ELEVATED_INVITE_ROLE", previousAllow);
   });
 
   it("allows a user actor to access its org project but not another org", async () => {
@@ -360,6 +487,11 @@ describe("api service", () => {
       payload: { name: "viewer token", scopes: ["check_run:write"] },
     });
     expect(denied.statusCode).toBe(403);
+    expect(
+      (await viewer.store.listAuditLogs(viewer.orgId))?.some(
+        (event) => event.action === "access.forbidden",
+      ),
+    ).toBe(true);
 
     const admin = await createUserSession("admin");
     const created = await admin.app.inject({
@@ -421,6 +553,31 @@ describe("api service", () => {
       headers: { authorization: `Bearer ${viewer.token}` },
     });
     expect(denied.statusCode).toBe(403);
+  });
+
+  it("audits organization and project creation", async () => {
+    const app = await createApp({ authMode: "development" });
+    const org = await app.inject({
+      method: "POST",
+      url: "/v1/orgs",
+      payload: { name: "Audit Org", slug: `audit-${crypto.randomUUID()}` },
+    });
+    const orgId = org.json<{ organization: { id: string } }>().organization.id;
+    const project = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects`,
+      payload: { name: "Audit Project", slug: "audit-project" },
+    });
+    expect(project.statusCode).toBe(201);
+    const audit = await app.inject({
+      method: "GET",
+      url: `/v1/orgs/${orgId}/audit-logs`,
+    });
+    const actions = audit
+      .json<{ auditLogs: Array<{ action: string }> }>()
+      .auditLogs.map((event) => event.action);
+    expect(actions).toContain("organization.created");
+    expect(actions).toContain("project.created");
   });
 
   it("rejects invalid, revoked, and expired project tokens", async () => {
@@ -776,7 +933,7 @@ describe("api service", () => {
     }
   });
 
-  it("allows sensitive key names only when policy allows it", async () => {
+  it("ignores client telemetry policy and rejects sensitive key names", async () => {
     const { app, orgId, projectId } = await createScopedProject();
     const body = payload("run_key_name");
     const firstResult = body.results[0];
@@ -798,16 +955,23 @@ describe("api service", () => {
     });
     expect(rejected.statusCode).toBe(400);
 
-    const accepted = await app.inject({
+    const stillRejected = await app.inject({
       method: "POST",
       url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
       payload: {
         ...body,
-        runId: "run_key_name_allowed",
-        orgPolicy: { telemetry: { allowSensitiveKeyNames: true } },
+        runId: "run_key_name_client_policy",
+        orgPolicy: {
+          telemetry: {
+            allowRawOutput: true,
+            allowSensitiveKeyNames: true,
+            allowLocalMachineMetadata: true,
+            allowDeveloperIdentifier: true,
+          },
+        },
       },
     });
-    expect(accepted.statusCode).toBe(202);
+    expect(stillRejected.statusCode).toBe(400);
   });
 
   it("persists Python and Node/Docker metadata into health and stack endpoints", async () => {

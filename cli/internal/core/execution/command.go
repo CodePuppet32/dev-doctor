@@ -26,6 +26,8 @@ const (
 	ConsentAlways      ConsentMode = "always"
 	ConsentTyped       ConsentMode = "typed"
 	ConsentManualOnly  ConsentMode = "manual_only"
+	ConsentEveryRun    ConsentMode = "every_run"
+	ConsentNever       ConsentMode = "never"
 )
 
 type CommandSpec struct {
