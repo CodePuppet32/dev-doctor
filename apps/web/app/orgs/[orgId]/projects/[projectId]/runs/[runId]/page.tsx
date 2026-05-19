@@ -2,22 +2,24 @@ import { CheckResultList } from "@/components/CheckResultList";
 import { PrivacyNotice } from "@/components/PrivacyNotice";
 import { StackBadges } from "@/components/StackBadges";
 import { apiGet, type CheckRun } from "@/lib/api";
+import { type AsyncPageParams } from "@/lib/next";
 
 export const dynamic = "force-dynamic";
 
 export default async function RunDetailPage({
   params,
 }: {
-  params: { orgId: string; projectId: string; runId: string };
+  params: AsyncPageParams<{ orgId: string; projectId: string; runId: string }>;
 }) {
+  const { orgId, projectId, runId } = await params;
   const data = await apiGet<{ checkRun: CheckRun }>(
-    `/v1/orgs/${params.orgId}/projects/${params.projectId}/check-runs/${params.runId}`,
+    `/v1/orgs/${orgId}/projects/${projectId}/check-runs/${runId}`,
   );
   const run = data?.checkRun;
   return (
     <>
       <PrivacyNotice />
-      <h2 className="page-title">Run {params.runId}</h2>
+      <h2 className="page-title">Run {runId}</h2>
       <p className="page-subtitle">
         Sanitized check results grouped by provider and category.
       </p>

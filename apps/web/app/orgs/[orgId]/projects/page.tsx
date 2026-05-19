@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { StackBadges } from "@/components/StackBadges";
 import { apiGet, type Health, type Project } from "@/lib/api";
+import { type AsyncPageParams } from "@/lib/next";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage({
   params,
 }: {
-  params: { orgId: string };
+  params: AsyncPageParams<{ orgId: string }>;
 }) {
+  const { orgId } = await params;
   const data = await apiGet<{ projects: Project[] }>(
-    `/v1/orgs/${params.orgId}/projects`,
+    `/v1/orgs/${orgId}/projects`,
   );
   const projects = data?.projects ?? [];
   const rows = await Promise.all(
@@ -18,7 +20,7 @@ export default async function ProjectsPage({
       project,
       health: (
         await apiGet<{ health: Health }>(
-          `/v1/orgs/${params.orgId}/projects/${project.id}/health`,
+          `/v1/orgs/${orgId}/projects/${project.id}/health`,
         )
       )?.health,
     })),
@@ -27,7 +29,7 @@ export default async function ProjectsPage({
     <>
       <h2 className="page-title">Projects</h2>
       <p className="page-subtitle">
-        Organization {params.orgId} project readiness.
+        Organization {orgId} project readiness.
       </p>
       {rows.length === 0 ? (
         <section className="card">
@@ -41,7 +43,7 @@ export default async function ProjectsPage({
               <div className="card-header">
                 <div>
                   <h3>
-                    <Link href={`/orgs/${params.orgId}/projects/${project.id}`}>
+                    <Link href={`/orgs/${orgId}/projects/${project.id}`}>
                       {project.name}
                     </Link>
                   </h3>

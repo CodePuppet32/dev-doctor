@@ -4,22 +4,24 @@ import { ProjectHealthCard } from "@/components/ProjectHealthCard";
 import { TopFailuresList } from "@/components/TopFailuresList";
 import { PrivacyNotice } from "@/components/PrivacyNotice";
 import { apiGet, type OrgDashboard } from "@/lib/api";
+import { type AsyncPageParams } from "@/lib/next";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrgPage({
   params,
 }: {
-  params: { orgId: string };
+  params: AsyncPageParams<{ orgId: string }>;
 }) {
+  const { orgId } = await params;
   const data = await apiGet<{ dashboard: OrgDashboard }>(
-    `/v1/orgs/${params.orgId}/dashboard`,
+    `/v1/orgs/${orgId}/dashboard`,
   );
   const dashboard = data?.dashboard;
   return (
     <>
       <PrivacyNotice />
-      <h2 className="page-title">Org {params.orgId}</h2>
+      <h2 className="page-title">Org {orgId}</h2>
       <p className="page-subtitle">
         Team-level setup health and recurring blockers.
       </p>
@@ -64,7 +66,7 @@ export default async function OrgPage({
             />
           </div>
           <p>
-            <Link href={`/orgs/${params.orgId}/projects`}>View projects</Link>
+            <Link href={`/orgs/${orgId}/projects`}>View projects</Link>
           </p>
           <TopFailuresList failures={dashboard.topFailures} />
         </>

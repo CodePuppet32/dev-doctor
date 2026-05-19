@@ -1,17 +1,19 @@
 import { ProjectTokenManager } from "@/components/ProjectTokenManager";
+import { type AsyncPageParams } from "@/lib/next";
 
-export default function ProjectSettingsPage({
+export default async function ProjectSettingsPage({
   params,
 }: {
-  params: { orgId: string; projectId: string };
+  params: AsyncPageParams<{ orgId: string; projectId: string }>;
 }) {
+  const { orgId, projectId } = await params;
   return (
     <>
       <h2 className="page-title">Project Settings</h2>
       <p className="page-subtitle">
-        Manage beta upload tokens for {params.projectId}.
+        Manage beta upload tokens for {projectId}.
       </p>
-      <ProjectTokenManager orgId={params.orgId} projectId={params.projectId} />
+      <ProjectTokenManager orgId={orgId} projectId={projectId} />
     </>
   );
 }

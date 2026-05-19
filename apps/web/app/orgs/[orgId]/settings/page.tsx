@@ -1,15 +1,17 @@
 import { PrivacyNotice } from "@/components/PrivacyNotice";
+import { type AsyncPageParams } from "@/lib/next";
 
-export default function SettingsPage({
+export default async function SettingsPage({
   params,
 }: {
-  params: { orgId: string };
+  params: AsyncPageParams<{ orgId: string }>;
 }) {
+  const { orgId } = await params;
   return (
     <>
       <h2 className="page-title">Settings</h2>
       <p className="page-subtitle">
-        Organization {params.orgId} privacy and telemetry posture.
+        Organization {orgId} privacy and telemetry posture.
       </p>
       <PrivacyNotice />
       <section className="card">

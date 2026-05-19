@@ -1,6 +1,7 @@
 import { CheckRunTable } from "@/components/CheckRunTable";
 import { RunFilters, type RunFilterValues } from "@/components/RunFilters";
 import { apiGet, appendQuery, type CheckRun } from "@/lib/api";
+import { type AsyncPageParams, type AsyncPageSearchParams } from "@/lib/next";
 
 export const dynamic = "force-dynamic";
 
@@ -8,13 +9,17 @@ export default async function RunsPage({
   params,
   searchParams,
 }: {
-  params: { orgId: string; projectId: string };
-  searchParams: RunFilterValues;
+  params: AsyncPageParams<{ orgId: string; projectId: string }>;
+  searchParams: AsyncPageSearchParams<RunFilterValues>;
 }) {
-  const filters = normalizeFilters(searchParams);
+  const [{ orgId, projectId }, filtersInput] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+  const filters = normalizeFilters(filtersInput);
   const data = await apiGet<{ checkRuns: CheckRun[] }>(
     appendQuery(
-      `/v1/orgs/${params.orgId}/projects/${params.projectId}/check-runs`,
+      `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
       filters,
     ),
   );
@@ -23,13 +28,13 @@ export default async function RunsPage({
     <>
       <h2 className="page-title">Check Runs</h2>
       <p className="page-subtitle">
-        Sanitized runs for {params.projectId} in {params.orgId}.
+        Sanitized runs for {projectId} in {orgId}.
       </p>
-      <RunFilters values={searchParams} />
+      <RunFilters values={filtersInput} />
       <CheckRunTable
         runs={runs}
-        orgId={params.orgId}
-        projectId={params.projectId}
+        orgId={orgId}
+        projectId={projectId}
         filtered={hasFilters(filters)}
       />
     </>
