@@ -154,3 +154,15 @@ pnpm test:postgres
 ```
 
 See `docs/validation.md`, `docs/cli-distribution.md`, `docs/deployment.md`, `docs/hosted-beta-deployment.md`, `docs/migration-runbook.md`, `docs/rollback-runbook.md`, `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, `docs/beta-smoke-test.md`, `docs/beta-onboarding.md`, `docs/privacy-for-developers.md`, `docs/admin-beta-guide.md`, and `docs/operations.md` for beta usage details.
+
+Phase 7B pilot adoption docs:
+
+- `docs/ci-source-of-truth.md`
+- `docs/github-action.md`
+- `docs/slack-digest.md`
+- `docs/pilot-readiness-form.md`
+- `docs/pilot-onboarding-checklist.md`
+- `docs/pilot-support-runbook.md`
+- `docs/beta-feedback-template.md`
+- `docs/visual-qa-checklist.md`
+- `docs/roadmap.md`

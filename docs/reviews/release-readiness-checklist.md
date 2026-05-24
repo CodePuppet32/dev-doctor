@@ -64,7 +64,7 @@ Status legend:
 | Privacy framing         | go      | Copy emphasizes aggregate setup health.                                    |
 | Empty states            | partial | Present but needs visual/test coverage.                                    |
 | Dashboard tests         | blocker | `--passWithNoTests` means no effective coverage.                           |
-| Visual/demo polish      | partial | Some pages appear to contain mojibaked `Â·`.                               |
+| Visual/demo polish      | partial | Some pages appear to contain mojibaked middle-dot text.                    |
 
 ## Worker And Webhook Checklist
 
@@ -227,3 +227,19 @@ Required before tagging any beta release candidate:
 - If GitHub webhook routing is enabled in hosted mode,
   `WEBHOOK_GITHUB_SECRET` must be set to a non-local value. Stripe webhook must
   remain disabled until verified signature handling exists.
+
+## Phase 7B Release Candidate Addendum
+
+Status date: 2026-05-24.
+
+| Gate               | Phase 7B Status | Evidence                                                                                                                 |
+| ------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| CI source of truth | go              | `docs/ci-source-of-truth.md` maps required CI jobs and local fallbacks.                                                  |
+| Release dry-run    | go              | `release-dry-run.yml` runs on beta branches/tags; `release-candidate.yml` runs GoReleaser dry-run.                       |
+| Multi-OS CLI smoke | partial         | Release-candidate CI executes OS-native CLI smoke on Linux, macOS, and Windows. Published archive smoke remains Phase 8. |
+| Docker image smoke | partial         | Release-candidate CI builds API, web, and worker images. Runtime compose smoke remains manual.                           |
+| GitHub PR check    | go for MVP      | `actions/devdoctor-check/action.yml` runs `ci validate` and `check --no-upload` by default with optional token upload.   |
+| Slack digest       | preview         | Aggregate-only digest generator and tests exist; real Slack send path is deferred.                                       |
+| Pilot onboarding   | go              | Pilot readiness, onboarding, support, feedback, and visual QA docs exist.                                                |
+| Retention          | partial         | Dry-run reporting exists; destructive cleanup remains deferred.                                                          |
+| OpenAPI            | partial         | Minimal endpoint contract exists; generated schemas remain deferred.                                                     |

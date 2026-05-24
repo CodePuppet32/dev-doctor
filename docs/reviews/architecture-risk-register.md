@@ -63,3 +63,18 @@ Deferred controlled-beta risks remain open: R-008, R-009, R-010, R-012,
 R-013, R-014, R-016, R-020, R-021, R-023, R-025, R-026, R-027, and R-028.
 They do not block a small controlled pilot when deployments use the Phase 7A
 fail-closed requirements and runbooks.
+
+## Phase 7B Adoption Status
+
+Status date: 2026-05-24.
+
+| Risk ID | Phase 7B Status | Evidence                                                                                                                                                    |
+| ------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-008   | mitigated       | `release-dry-run.yml` now runs on beta branches/tags and `release-candidate.yml` adds GoReleaser dry-run plus Docker image build smoke.                     |
+| R-009   | deferred        | Application-layer scoping remains the beta control. `docs/roadmap.md` records concrete Phase 8 RLS work with DB isolation tests before production reliance. |
+| R-010   | deferred        | In-process limiter remains for local/test. Hosted deployments should use platform/edge limits until the API takes an intentional Redis dependency.          |
+| R-014   | mitigated       | Slack digest preview and landing/dashboard copy are aggregate-only. Tests assert digest output excludes token-like/developer identifiers.                   |
+| R-020   | mitigated       | `release-candidate.yml` runs CLI smoke on Linux, macOS, and Windows. Published archive execution remains Phase 8.                                           |
+| R-023   | mitigated       | `scripts/retention-dry-run.mjs` reports old rows without deleting; delete mode remains deferred.                                                            |
+| R-027   | mitigated       | `/openapi.json` now exposes a minimal beta endpoint contract. Full generated schemas remain Phase 8.                                                        |
+| R-028   | mitigated       | Landing page, org-name switcher, pilot visual QA checklist, and mojibake search path added for beta demos.                                                  |

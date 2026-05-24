@@ -20,6 +20,29 @@ The product should move from "beta-ready architecture" to "pilot teams can insta
 6. Build a pilot feedback loop with explicit privacy expectations.
 7. Harden tenant isolation and operational controls after real beta usage.
 
+## Phase 7B Progress
+
+Status date: 2026-05-24.
+
+- CLI distribution docs now include local-only, team-upload, CI install,
+  checksum, upgrade, uninstall, and source install paths.
+- CI release-candidate workflow now adds multi-OS CLI smoke and Docker image
+  build smoke without publishing artifacts.
+- GitHub Action MVP lives under `actions/devdoctor-check/` with examples in
+  `examples/github-actions/`. It runs inside the runner and uploads only when a
+  project token secret is configured.
+- Slack digest is implemented as an aggregate-only preview generator and test
+  target. Real Slack OAuth/install/send flow remains intentionally deferred.
+- Landing page now leads with DevDoctor, local-first CLI, optional dashboard,
+  supported stacks, pricing placeholders, privacy posture, FAQ, and pilot CTAs.
+- Pilot onboarding, support, readiness, feedback, and visual QA docs now exist.
+- Deployment preflight and retention dry-run scripts provide hosted beta
+  practice without deleting data or deploying anywhere.
+
+Remaining Phase 8 recommendations: Redis/edge shared rate limits, concrete RLS
+policies with tenant-isolation DB tests, generated OpenAPI schemas, published
+artifact execution smoke, signed provenance, and opt-in Slack send path.
+
 ## Adoption And Distribution Tasks
 
 - Publish documented CLI artifacts for macOS, Linux, and Windows.

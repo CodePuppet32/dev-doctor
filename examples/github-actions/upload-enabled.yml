@@ -1,0 +1,22 @@
+name: DevDoctor Upload
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  devdoctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: devdoctor/devdoctor/actions/devdoctor-check@v0.1.0-beta
+        env:
+          DEVDOCTOR_PROJECT_TOKEN: ${{ secrets.DEVDOCTOR_PROJECT_TOKEN }}
+        with:
+          version: v0.1.0-beta
+          upload: "true"
+          api-url: https://api.devdoctor.example
+          org-id: ${{ vars.DEVDOCTOR_ORG_ID }}
+          project-id: ${{ vars.DEVDOCTOR_PROJECT_ID }}

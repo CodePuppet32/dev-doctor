@@ -1,0 +1,101 @@
+name: Release candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["beta-*", "release/*"]
+    tags: ["beta-*"]
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "9.15.4"
+  GO_VERSION: "1.22"
+  DEVDOCTOR_RELEASE_CHANNEL: beta
+
+jobs:
+  release-dry-run:
+    name: GoReleaser dry run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: cli/go.sum
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.5.0
+          args: release --snapshot --clean --skip=publish
+
+      - name: Verify release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f dist/checksums.txt
+          ls dist/*Darwin* dist/*Linux* dist/*Windows*
+          grep -E "devdoctor_.*(Darwin|Linux|Windows).*" dist/checksums.txt
+
+  cli-smoke:
+    name: CLI smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: cli/go.sum
+
+      - name: Build CLI
+        shell: bash
+        working-directory: cli
+        run: |
+          set -euo pipefail
+          mkdir -p ../dist
+          suffix=""
+          if [ "${RUNNER_OS}" = "Windows" ]; then suffix=".exe"; fi
+          go build \
+            -ldflags "-s -w -X github.com/devdoctor/devdoctor/cli/internal/version.Version=0.0.0-rc -X github.com/devdoctor/devdoctor/cli/internal/version.Commit=${GITHUB_SHA} -X github.com/devdoctor/devdoctor/cli/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X github.com/devdoctor/devdoctor/cli/internal/version.Channel=beta" \
+            -o "../dist/devdoctor${suffix}" ./cmd/devdoctor
+
+      - name: Run CLI smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="./dist/devdoctor"
+          if [ "${RUNNER_OS}" = "Windows" ]; then bin="./dist/devdoctor.exe"; fi
+          "$bin" --help
+          "$bin" version
+          "$bin" --version
+          fixture="$(mktemp -d)"
+          cp examples/node-docker-compose/package.json "$fixture/package.json"
+          (cd "$fixture" && "$GITHUB_WORKSPACE/$bin" init)
+          (cd "$fixture" && "$GITHUB_WORKSPACE/$bin" ci validate --json)
+          (cd "$fixture" && "$GITHUB_WORKSPACE/$bin" check --json --no-upload || test "$?" -eq 1)
+
+  docker-build:
+    name: Service Docker image build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -f apps/api/Dockerfile -t devdoctor-api:rc .
+
+      - name: Build web image
+        run: docker build -f apps/web/Dockerfile -t devdoctor-web:rc .
+
+      - name: Build worker image
+        run: docker build -f apps/worker/Dockerfile -t devdoctor-worker:rc .

@@ -1,0 +1,19 @@
+name: DevDoctor
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  devdoctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: devdoctor/devdoctor/actions/devdoctor-check@v0.1.0-beta
+        with:
+          version: v0.1.0-beta
+          upload: "false"

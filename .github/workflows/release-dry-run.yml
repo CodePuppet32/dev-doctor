@@ -2,6 +2,9 @@ name: Release dry run
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["beta-*", "release/*"]
+    tags: ["beta-*"]
 
 permissions:
   contents: read

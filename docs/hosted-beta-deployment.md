@@ -67,6 +67,16 @@ Generic hosted platform:
 9. Start webhook only when a real secret is configured.
 10. Run `scripts/smoke-beta.sh` against the environment or the documented local equivalent.
 
+Preflight before the release step:
+
+```bash
+NODE_ENV=production DEVDOCTOR_HOSTED_BETA=true pnpm deployment:preflight
+```
+
+The preflight checks required env vars, URL shape, production auth mode, token
+hash secret posture, Redis recommendation, webhook secret posture, and prints
+the migration/readiness commands that should be part of the release checklist.
+
 Docker Compose-style:
 
 1. Start Postgres and Redis.
@@ -74,6 +84,12 @@ Docker Compose-style:
 3. Start API with production env and the same `TOKEN_HASH_SECRET` used to seed tokens.
 4. Start web with `DEVDOCTOR_API_URL` pointing at the API service.
 5. Start worker and webhook as separate services when enabled.
+
+Render/Fly/Railway-style platforms should run migrations as a one-off release
+command before starting new API/web/worker instances. Keep Postgres backups
+enabled, pin service image tags for rollback, and route both API and dashboard
+through HTTPS. The dashboard origin must match the cookie domain used by the
+edge proxy.
 
 ## Health, Logs, And Audit
 
@@ -98,3 +114,7 @@ only for named admins.
 Run `docs/migration-runbook.md` before deploying schema changes. Use
 `docs/rollback-runbook.md` for bad releases. Prefer forward fixes for database
 changes unless a reviewed restore plan is already approved.
+
+Changing `TOKEN_HASH_SECRET` invalidates existing project tokens and CLI
+sessions. Rotate it only with an announced token reissue window or as an
+emergency revocation.

@@ -70,6 +70,10 @@ devdoctor version
 devdoctor doctor
 ```
 
+The installer never writes shell profiles or stores tokens. If the install
+directory is not already on `PATH`, add it explicitly after reviewing the
+printed path.
+
 ## Install From Source
 
 ```bash
@@ -85,6 +89,45 @@ pnpm cli:build
 .\scripts\install-devdoctor.ps1 -BinaryPath .\dist\devdoctor.exe
 devdoctor --version
 ```
+
+## Local-Only Quickstart
+
+```bash
+devdoctor init
+devdoctor doctor
+devdoctor check --json --no-upload
+```
+
+`--no-upload` always wins and requires no network, login, project token, or SaaS
+dashboard.
+
+## Team Upload Quickstart
+
+Create a scoped project token in the dashboard, store it outside the repo, then
+run:
+
+```bash
+DEVDOCTOR_API_URL=https://api.devdoctor.example \
+DEVDOCTOR_ORG_ID=org_... \
+DEVDOCTOR_PROJECT_ID=project_... \
+DEVDOCTOR_PROJECT_TOKEN=ddp_... \
+devdoctor check --upload
+```
+
+The CLI still runs locally. The upload path sends only sanitized check results
+accepted by the server-owned telemetry policy.
+
+## CI Install Example
+
+```yaml
+- uses: devdoctor/devdoctor/actions/devdoctor-check@v0.1.0-beta
+  with:
+    version: v0.1.0-beta
+    upload: "false"
+```
+
+For upload-enabled CI, store `DEVDOCTOR_PROJECT_TOKEN` as a GitHub Actions
+secret and pass org/project IDs through repository variables.
 
 ## Upgrade
 

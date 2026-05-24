@@ -1,10 +1,9 @@
 import "./globals.css";
 import type { Metadata } from "next";
-import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = {
   title: "DevDoctor",
-  description: "Developer environment health dashboard",
+  description: "Local-first developer environment health for pilot teams",
 };
 
 export default function RootLayout({
@@ -14,9 +13,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>
-        <AppShell>{children}</AppShell>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

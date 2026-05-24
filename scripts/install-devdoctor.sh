@@ -68,3 +68,7 @@ chmod 0755 "$PREFIX/devdoctor"
 
 echo "Installed devdoctor to $PREFIX/devdoctor"
 echo "Verify with: devdoctor version && devdoctor --help"
+case ":$PATH:" in
+  *":$PREFIX:"*) ;;
+  *) echo "PATH note: add $PREFIX to PATH if the devdoctor command is not found." ;;
+esac

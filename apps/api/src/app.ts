@@ -56,7 +56,49 @@ export async function createApp(
   app.get("/openapi.json", async () => ({
     openapi: "3.1.0",
     info: { title: "DevDoctor API", version: "0.1.0" },
-    paths: {},
+    paths: {
+      "/health": { get: { summary: "API liveness" } },
+      "/ready": { get: { summary: "API readiness and persistence status" } },
+      "/v1/auth/whoami": { get: { summary: "Current authenticated actor" } },
+      "/v1/auth/beta-login": {
+        post: { summary: "Controlled beta invite login" },
+      },
+      "/v1/auth/logout": { post: { summary: "Revoke current CLI session" } },
+      "/v1/orgs": {
+        get: { summary: "List organizations visible to the actor" },
+        post: { summary: "Create an organization" },
+      },
+      "/v1/orgs/{orgId}/dashboard": {
+        get: { summary: "Aggregate organization setup health" },
+      },
+      "/v1/orgs/{orgId}/projects": {
+        get: { summary: "List projects in an organization" },
+        post: { summary: "Create a project" },
+      },
+      "/v1/orgs/{orgId}/projects/{projectId}": {
+        get: { summary: "Get project metadata" },
+      },
+      "/v1/orgs/{orgId}/projects/{projectId}/check-runs": {
+        get: { summary: "List sanitized check runs" },
+        post: { summary: "Upload a sanitized check run" },
+      },
+      "/v1/orgs/{orgId}/projects/{projectId}/check-runs/{runId}": {
+        get: { summary: "Get one sanitized check run" },
+      },
+      "/v1/orgs/{orgId}/projects/{projectId}/health": {
+        get: { summary: "Project health summary" },
+      },
+      "/v1/orgs/{orgId}/projects/{projectId}/top-failures": {
+        get: { summary: "Project top recurring failures" },
+      },
+      "/v1/orgs/{orgId}/projects/{projectId}/tokens": {
+        get: { summary: "List project tokens without plaintext values" },
+        post: { summary: "Create a scoped project token" },
+      },
+      "/v1/orgs/{orgId}/projects/{projectId}/tokens/{tokenId}": {
+        delete: { summary: "Revoke a project token" },
+      },
+    },
   }));
 
   await registerAuthRoutes(app, store);

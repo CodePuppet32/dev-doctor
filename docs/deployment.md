@@ -69,3 +69,17 @@ Keep old CLI artifacts available. For service rollback, redeploy the previous im
 ## Logs
 
 Do not log bearer tokens, project tokens, env values, DSNs, private keys, raw command output, or blocked evidence. Audit logs include token prefixes only.
+
+## Preflight
+
+For controlled hosted beta deployment, use `docs/hosted-beta-deployment.md` as
+the operating runbook and run:
+
+```bash
+NODE_ENV=production DEVDOCTOR_HOSTED_BETA=true pnpm deployment:preflight
+pnpm exec prisma migrate deploy --schema prisma/schema.prisma
+```
+
+The preflight does not deploy anything. It validates required environment
+posture, points at the migration command, and reminds operators to verify
+`/ready` and the dashboard login route after deployment.

@@ -211,7 +211,7 @@ Concerns:
 
 - The dashboard uses project/org IDs heavily in visible copy; fine for beta, but not polished for pilot teams.
 - `ProjectTokenManager` currently calls direct API endpoints from the browser. This is both a functionality and security boundary problem because it bypasses the server proxy that can attach the httpOnly session token.
-- Some UI text appears mojibaked as `Â·` in run detail/result list, which reduces demo quality.
+- Some UI text appears mojibaked in run detail/result list, which reduces demo quality.
 
 Remediation:
 

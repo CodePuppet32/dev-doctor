@@ -1,0 +1,158 @@
+name: DevDoctor PR Check
+description: Run DevDoctor locally in GitHub Actions with optional sanitized upload.
+
+inputs:
+  version:
+    description: DevDoctor release version to install when cli-path is not set.
+    required: false
+    default: v0.1.0-beta
+  cli-path:
+    description: Existing devdoctor binary path. Use this for monorepo source builds.
+    required: false
+    default: ""
+  working-directory:
+    description: Repository directory to check.
+    required: false
+    default: "."
+  upload:
+    description: Set true to upload sanitized results with DEVDOCTOR_PROJECT_TOKEN.
+    required: false
+    default: "false"
+  api-url:
+    description: DevDoctor API URL used only when upload is true.
+    required: false
+    default: ""
+  org-id:
+    description: DevDoctor org ID used only when upload is true.
+    required: false
+    default: ""
+  project-id:
+    description: DevDoctor project ID used only when upload is true.
+    required: false
+    default: ""
+
+outputs:
+  status:
+    description: pass, warning, or fail.
+    value: ${{ steps.summarize.outputs.status }}
+  passed_count:
+    description: Number of passing checks in the check result.
+    value: ${{ steps.summarize.outputs.passed_count }}
+  failed_count:
+    description: Number of failing checks in the check result.
+    value: ${{ steps.summarize.outputs.failed_count }}
+  warning_count:
+    description: Number of warning checks in the check result.
+    value: ${{ steps.summarize.outputs.warning_count }}
+  dashboard_url:
+    description: Dashboard URL returned by upload, when available.
+    value: ${{ steps.summarize.outputs.dashboard_url }}
+  summary_path:
+    description: Path to the Markdown summary written by the action.
+    value: ${{ steps.summarize.outputs.summary_path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve DevDoctor CLI
+      id: cli
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -n "${{ inputs.cli-path }}" ]; then
+          echo "path=${{ inputs.cli-path }}" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        os="${RUNNER_OS}"
+        arch="${RUNNER_ARCH}"
+        case "$os:$arch" in
+          Linux:X64) artifact_os=Linux; artifact_arch=x86_64; ext=tar.gz ;;
+          Linux:ARM64) artifact_os=Linux; artifact_arch=arm64; ext=tar.gz ;;
+          macOS:X64) artifact_os=Darwin; artifact_arch=x86_64; ext=tar.gz ;;
+          macOS:ARM64) artifact_os=Darwin; artifact_arch=arm64; ext=tar.gz ;;
+          Windows:X64) artifact_os=Windows; artifact_arch=x86_64; ext=zip ;;
+          *) echo "Unsupported runner ${os}/${arch}" >&2; exit 2 ;;
+        esac
+        repo="${GITHUB_ACTION_REPOSITORY:-${GITHUB_REPOSITORY}}"
+        version="${{ inputs.version }}"
+        tag="download/$version"
+        archive="devdoctor_${version}_${artifact_os}_${artifact_arch}.${ext}"
+        mkdir -p "$RUNNER_TEMP/devdoctor"
+        curl -fsSL "https://github.com/${repo}/releases/${tag}/${archive}" -o "$RUNNER_TEMP/devdoctor/$archive"
+        curl -fsSL "https://github.com/${repo}/releases/${tag}/checksums.txt" -o "$RUNNER_TEMP/devdoctor/checksums.txt"
+        (cd "$RUNNER_TEMP/devdoctor" && sha256sum -c checksums.txt --ignore-missing)
+        if [ "$ext" = "zip" ]; then unzip -q "$RUNNER_TEMP/devdoctor/$archive" -d "$RUNNER_TEMP/devdoctor/bin"; else tar -xzf "$RUNNER_TEMP/devdoctor/$archive" -C "$RUNNER_TEMP/devdoctor/bin"; fi
+        bin="$(find "$RUNNER_TEMP/devdoctor/bin" -type f \( -name devdoctor -o -name devdoctor.exe \) | head -n 1)"
+        chmod +x "$bin"
+        echo "path=$bin" >> "$GITHUB_OUTPUT"
+
+    - name: Validate DevDoctor config
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        "${{ steps.cli.outputs.path }}" ci validate --json | tee "$RUNNER_TEMP/devdoctor-ci-validate.json"
+
+    - name: Run local check
+      id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DEVDOCTOR_API_URL: ${{ inputs.api-url }}
+        DEVDOCTOR_ORG_ID: ${{ inputs.org-id }}
+        DEVDOCTOR_PROJECT_ID: ${{ inputs.project-id }}
+        DEVDOCTOR_PROJECT_TOKEN: ${{ env.DEVDOCTOR_PROJECT_TOKEN }}
+      run: |
+        set +e
+        if [ "${{ inputs.upload }}" = "true" ] && [ -n "${DEVDOCTOR_PROJECT_TOKEN:-}" ]; then
+          "${{ steps.cli.outputs.path }}" check --json --upload > "$RUNNER_TEMP/devdoctor-check.json"
+        else
+          "${{ steps.cli.outputs.path }}" check --json --no-upload > "$RUNNER_TEMP/devdoctor-check.json"
+        fi
+        status=$?
+        echo "exit_code=$status" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Summarize
+      id: summarize
+      shell: bash
+      run: |
+        node <<'NODE'
+        const fs = require("fs");
+        const path = process.env.RUNNER_TEMP + "/devdoctor-check.json";
+        const out = process.env.GITHUB_OUTPUT;
+        const summaryPath = process.env.RUNNER_TEMP + "/devdoctor-summary.md";
+        const data = JSON.parse(fs.readFileSync(path, "utf8"));
+        const results = Array.isArray(data.results) ? data.results : [];
+        const passed = results.filter((r) => r.status === "pass").length;
+        const failed = results.filter((r) => r.status === "fail").length;
+        const warnings = results.filter((r) => r.status === "warning").length;
+        const status = failed > 0 ? "fail" : warnings > 0 ? "warning" : "pass";
+        const dashboardUrl = data.dashboardUrl || data.dashboard_url || "";
+        const top = results.filter((r) => r.status !== "pass").slice(0, 10);
+        const lines = [
+          "# DevDoctor PR Check",
+          "",
+          `Status: ${status}`,
+          `Passed: ${passed}`,
+          `Failed: ${failed}`,
+          `Warnings: ${warnings}`,
+          "",
+          "DevDoctor ran inside this GitHub Actions runner. No SaaS-supplied commands were executed.",
+          "Upload is optional and uses only the configured project token secret.",
+          "",
+        ];
+        if (dashboardUrl) lines.push(`Dashboard: ${dashboardUrl}`, "");
+        if (top.length > 0) {
+          lines.push("## Attention");
+          for (const item of top) lines.push(`- ${item.checkId || item.check_id}: ${item.message}`);
+        }
+        fs.writeFileSync(summaryPath, lines.join("\n") + "\n");
+        if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, fs.readFileSync(summaryPath));
+        fs.appendFileSync(out, `status=${status}\npassed_count=${passed}\nfailed_count=${failed}\nwarning_count=${warnings}\ndashboard_url=${dashboardUrl}\nsummary_path=${summaryPath}\n`);
+        NODE
+
+    - name: Fail on failed checks
+      shell: bash
+      run: |
+        test "${{ steps.summarize.outputs.status }}" != "fail"
