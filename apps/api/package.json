@@ -16,6 +16,7 @@
     "@devdoctor/config-schema": "workspace:*",
     "@devdoctor/shared-types": "workspace:*",
     "fastify": "4.29.1",
+    "ioredis": "5.8.2",
     "zod": "3.25.76"
   },
   "devDependencies": {

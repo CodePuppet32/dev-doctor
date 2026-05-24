@@ -32,3 +32,30 @@ Deferred with rationale:
 - Signed/provenance-backed release artifacts.
 - Slack opt-in install and send path.
 - Broader public beta support model.
+
+## Phase 8: Broader Beta Hardening
+
+Status: implemented for broader beta validation; not yet public/paid launch.
+
+Completed in this pass:
+
+- Redis-backed API rate limiter with memory fallback only for local/test or
+  explicit isolated override.
+- Concrete Postgres RLS policies plus non-owner DB role isolation tests.
+- Release workflow checksum verification and Linux archive execution smoke.
+- Maintained `/openapi.json` beta API contract.
+- Retention execute mode with explicit confirmation and audit events.
+- Opt-in aggregate-only Slack digest send route with mock/test mode.
+- Real-repo validation script, checklist, and compatibility report template.
+- CI CLI smoke matrix for Ubuntu, macOS, and Windows.
+- Commercial beta packaging, demo script, pilot demo checklist, and ROI one-pager.
+
+Remaining for Phase 9:
+
+- Run hosted app through a non-owner DB role and remove owner-bypass reliance.
+- Add signing/provenance attestations before public distribution.
+- Incorporate real pilot repo findings into provider/rule-pack behavior.
+- Add production metrics/alerts for rate limits, retention jobs, and Slack send
+  failures.
+- Keep enterprise SSO, billing, remote execution, auto-fix PRs, marketplace, and
+  developer surveillance out of scope unless separately approved.

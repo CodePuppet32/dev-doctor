@@ -1,8 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { assertOrgScoped } from "../src/lib/rls.js";
 import { calculateProjectHealth, topFailures } from "../src/lib/health.js";
 import { createDefaultStore, createMemoryStore } from "../src/lib/store.js";
+import {
+  assertRateLimitStartupSafety,
+  createRedisRateLimiter,
+  resetRateLimiterForTests,
+} from "../src/lib/rate-limit.js";
+import {
+  assertRetentionCanExecute,
+  retentionExecuteConfirmation,
+} from "../src/lib/retention.js";
 import {
   assertTokenHashSecretSafety,
   DEFAULT_HASH_SECRET,
@@ -180,6 +189,13 @@ function restoreEnv(key: string, value: string | undefined): void {
   process.env[key] = value;
 }
 
+afterEach(async () => {
+  await resetRateLimiterForTests();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
 describe("api service", () => {
   it("serves health and request ids", async () => {
     const app = await createApp();
@@ -226,6 +242,8 @@ describe("api service", () => {
     const previousWebUrl = process.env.DEVDOCTOR_WEB_URL;
     const previousApiUrl = process.env.DEVDOCTOR_API_URL;
     const previousHashSecret = process.env.TOKEN_HASH_SECRET;
+    const previousRateLimitAllow =
+      process.env.DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT;
     process.env.NODE_ENV = "production";
     delete process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION;
     await expect(createApp({ authMode: "development" })).rejects.toThrow(
@@ -238,6 +256,7 @@ describe("api service", () => {
     process.env.DEVDOCTOR_WEB_URL = "http://localhost:3000";
     process.env.DEVDOCTOR_API_URL = "http://localhost:4000";
     process.env.TOKEN_HASH_SECRET = "test-secret";
+    process.env.DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT = "1";
     const allowed = await createApp({ authMode: "development" });
     await allowed.close();
     process.env.NODE_ENV = previousNodeEnv;
@@ -252,6 +271,7 @@ describe("api service", () => {
     restoreEnv("DEVDOCTOR_WEB_URL", previousWebUrl);
     restoreEnv("DEVDOCTOR_API_URL", previousApiUrl);
     restoreEnv("TOKEN_HASH_SECRET", previousHashSecret);
+    restoreEnv("DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT", previousRateLimitAllow);
   });
 
   it("fails closed for unsafe production persistence and token-secret settings", async () => {
@@ -555,6 +575,43 @@ describe("api service", () => {
     expect(denied.statusCode).toBe(403);
   });
 
+  it("previews and mock-sends aggregate-only Slack digest for admins", async () => {
+    vi.stubEnv("DEVDOCTOR_SLACK_MOCK_SEND", "true");
+    const admin = await createUserSession("admin");
+    const preview = await admin.app.inject({
+      method: "GET",
+      url: `/v1/orgs/${admin.orgId}/slack/digest/preview`,
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    expect(preview.statusCode).toBe(200);
+    const previewBody = JSON.stringify(preview.json());
+    expect(previewBody).toContain("Privacy: aggregate setup health only");
+    expect(previewBody).not.toMatch(/ddp_|ddc_|postgres:\/\//i);
+
+    const sent = await admin.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${admin.orgId}/slack/digest/send`,
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    expect(sent.statusCode).toBe(200);
+    expect(sent.json<{ delivery: { mode: string } }>().delivery.mode).toBe(
+      "mock",
+    );
+    expect(
+      (await admin.store.listAuditLogs(admin.orgId))?.some(
+        (event) => event.action === "slack_digest.sent",
+      ),
+    ).toBe(true);
+
+    const viewer = await createUserSession("viewer");
+    const denied = await viewer.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${viewer.orgId}/slack/digest/send`,
+      headers: { authorization: `Bearer ${viewer.token}` },
+    });
+    expect(denied.statusCode).toBe(403);
+  });
+
   it("audits organization and project creation", async () => {
     const app = await createApp({ authMode: "development" });
     const org = await app.inject({
@@ -745,6 +802,87 @@ describe("api service", () => {
     expect(limited.headers["retry-after"]).toBeTruthy();
     expect(limited.json<{ error: { code: string } }>().error.code).toBe(
       "RATE_LIMITED",
+    );
+  });
+
+  it("hashes Redis rate-limit keys and returns retry-after", async () => {
+    const counts = new Map<string, number>();
+    const expirations = new Map<string, number>();
+    const seenKeys: string[] = [];
+    const limiter = createRedisRateLimiter({
+      async incr(key: string) {
+        seenKeys.push(key);
+        const next = (counts.get(key) ?? 0) + 1;
+        counts.set(key, next);
+        return next;
+      },
+      async pexpire(key: string, milliseconds: number) {
+        expirations.set(key, milliseconds);
+      },
+      async pttl(key: string) {
+        return expirations.get(key) ?? 60_000;
+      },
+    });
+
+    const first = await limiter.check({
+      bucket: "auth-token-failure",
+      key: "Bearer ddp_secret_token_material",
+      limit: 1,
+      windowMs: 60_000,
+    });
+    const second = await limiter.check({
+      bucket: "auth-token-failure",
+      key: "Bearer ddp_secret_token_material",
+      limit: 1,
+      windowMs: 60_000,
+    });
+
+    expect(first.allowed).toBe(true);
+    expect(second).toMatchObject({ allowed: false, retryAfterSeconds: 60 });
+    expect(seenKeys[0]).not.toContain("ddp_secret_token_material");
+  });
+
+  it("requires Redis-backed rate limits in production unless explicitly overridden", () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousRedis = process.env.REDIS_URL;
+    const previousBackend = process.env.DEVDOCTOR_RATE_LIMIT_BACKEND;
+    const previousAllow = process.env.DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT;
+    process.env.NODE_ENV = "production";
+    delete process.env.REDIS_URL;
+    delete process.env.DEVDOCTOR_RATE_LIMIT_BACKEND;
+    delete process.env.DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT;
+
+    expect(() => assertRateLimitStartupSafety()).toThrow(/REDIS_URL/);
+    process.env.DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT = "1";
+    expect(() => assertRateLimitStartupSafety()).not.toThrow();
+
+    restoreEnv("NODE_ENV", previousNodeEnv);
+    restoreEnv("REDIS_URL", previousRedis);
+    restoreEnv("DEVDOCTOR_RATE_LIMIT_BACKEND", previousBackend);
+    restoreEnv("DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT", previousAllow);
+  });
+
+  it("publishes a useful beta OpenAPI contract without deferred surfaces", async () => {
+    const app = await createApp();
+    const response = await app.inject({ method: "GET", url: "/openapi.json" });
+    expect(response.statusCode).toBe(200);
+    const body = response.json<{
+      openapi: string;
+      paths: Record<string, unknown>;
+    }>();
+    expect(body.openapi).toBe("3.1.0");
+    for (const path of [
+      "/v1/auth/device/start",
+      "/v1/auth/beta/login",
+      "/v1/orgs/{orgId}/projects/{projectId}/check-runs",
+      "/v1/orgs/{orgId}/projects/{projectId}/tokens",
+      "/v1/orgs/{orgId}/audit-logs",
+      "/v1/orgs/{orgId}/slack/digest/send",
+    ]) {
+      expect(body.paths[path]).toBeTruthy();
+    }
+    expect(JSON.stringify(body.paths)).not.toMatch(
+      /billing|kubernetes|auto-fix|remote-execution/i,
     );
   });
 
@@ -1039,5 +1177,21 @@ describe("api service", () => {
     expect(() => assertOrgScoped({ org_id: "org_a" }, "org_b")).toThrow(
       /tenant scope mismatch/,
     );
+  });
+
+  it("requires typed confirmation before retention execute mode", () => {
+    expect(() =>
+      assertRetentionCanExecute({ days: 90, mode: "dry-run" }),
+    ).not.toThrow();
+    expect(() =>
+      assertRetentionCanExecute({ days: 90, mode: "execute" }),
+    ).toThrow(/confirm/);
+    expect(() =>
+      assertRetentionCanExecute({
+        days: 90,
+        mode: "execute",
+        confirm: retentionExecuteConfirmation,
+      }),
+    ).not.toThrow();
   });
 });

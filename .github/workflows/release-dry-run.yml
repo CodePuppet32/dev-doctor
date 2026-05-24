@@ -40,3 +40,21 @@ jobs:
           test -f dist/checksums.txt
           ls dist/*Darwin* dist/*Linux* dist/*Windows*
           grep -E "devdoctor_.*(Darwin|Linux|Windows).*" dist/checksums.txt
+          (cd dist && sha256sum -c checksums.txt)
+
+      - name: Smoke Linux release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(ls dist/devdoctor_*_Linux_x86_64.tar.gz | head -n 1)"
+          workdir="$(mktemp -d)"
+          tar -xzf "$archive" -C "$workdir"
+          "$workdir/devdoctor" --help
+          "$workdir/devdoctor" version
+          "$workdir/devdoctor" --version
+          fixture="$(mktemp -d)"
+          cp examples/python-fastapi-uv/pyproject.toml "$fixture/pyproject.toml"
+          cp examples/python-fastapi-uv/uv.lock "$fixture/uv.lock"
+          (cd "$fixture" && "$workdir/devdoctor" init --stack python)
+          (cd "$fixture" && "$workdir/devdoctor" ci validate --json)
+          (cd "$fixture" && "$workdir/devdoctor" check --json --no-upload || test "$?" -eq 1)

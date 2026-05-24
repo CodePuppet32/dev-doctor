@@ -6,7 +6,12 @@ const required = [
   "DEVDOCTOR_API_URL",
   "DEVDOCTOR_WEB_URL",
 ];
-const optional = ["REDIS_URL", "WEBHOOK_GITHUB_SECRET"];
+const optional = [
+  "REDIS_URL",
+  "DEVDOCTOR_RATE_LIMIT_BACKEND",
+  "DEVDOCTOR_SLACK_WEBHOOK_URL",
+  "WEBHOOK_GITHUB_SECRET",
+];
 const errors = [];
 const warnings = [];
 
@@ -51,9 +56,25 @@ if (process.env.DEVDOCTOR_AUTH_MODE === "development") {
   errors.push("DEVDOCTOR_AUTH_MODE=development is not allowed for hosted beta");
 }
 
-if (process.env.DEVDOCTOR_HOSTED_BETA === "true" && !present("REDIS_URL")) {
-  warnings.push(
-    "REDIS_URL is recommended for hosted beta worker queues and future shared rate limits",
+if (
+  (process.env.NODE_ENV === "production" ||
+    process.env.DEVDOCTOR_HOSTED_BETA === "true" ||
+    process.env.DEVDOCTOR_RATE_LIMIT_BACKEND === "redis") &&
+  !present("REDIS_URL") &&
+  process.env.DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT !== "1"
+) {
+  errors.push(
+    "REDIS_URL is required for hosted/production Redis-backed rate limiting unless DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT=1 is explicitly set",
+  );
+}
+
+if (
+  process.env.DEVDOCTOR_SLACK_DELIVERY_ENABLED === "true" &&
+  !present("DEVDOCTOR_SLACK_WEBHOOK_URL") &&
+  process.env.DEVDOCTOR_SLACK_MOCK_SEND !== "true"
+) {
+  errors.push(
+    "DEVDOCTOR_SLACK_WEBHOOK_URL is required when Slack delivery is enabled outside mock mode",
   );
 }
 

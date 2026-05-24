@@ -148,11 +148,11 @@ export const authContextPlugin: FastifyPluginAsync<
     }
 
     if (
-      !enforceRateLimit(request, reply, {
+      !(await enforceRateLimit(request, reply, {
         bucket: "auth-token-failure",
         limit: 60,
         windowMs: 60_000,
-      })
+      }))
     ) {
       return;
     }

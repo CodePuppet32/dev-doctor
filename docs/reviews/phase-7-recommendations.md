@@ -239,3 +239,22 @@ Phase 7 is successful when:
 - GitHub PR check mode works as a local runner workflow.
 - Slack digest, if enabled, is aggregate-only and privacy-reviewed.
 - The team has pilot feedback with enough structure to choose Phase 8 priorities.
+
+## Phase 8 Follow-Through
+
+Status date: 2026-05-24.
+
+The main Phase 7 recommendations now have Phase 8 hardening attached:
+
+- CLI artifacts have checksum verification in release workflows and Linux
+  archive execution smoke.
+- Hosted beta requires Redis-backed API rate limits unless an explicit isolated
+  memory override is set.
+- Slack digest moved from preview-only to opt-in manual send with admin/owner
+  authorization, rate limiting, audit logging, and aggregate-only payloads.
+- Real repo validation has a local script and compatibility report template.
+- Commercial beta packaging docs define design-partner scope without billing.
+
+Continue to avoid remote execution, SaaS-supplied commands, auto-fix PRs,
+marketplace, billing, enterprise SSO, Slack remediation commands, and developer
+ranking.

@@ -28,6 +28,27 @@ Phase 5 adds scoped beta auth. Project tokens use the `ddp_` prefix, are stored 
 
 Security-relevant auth, token, and upload events are written to audit logs without full tokens, secret values, DSNs, env values, or raw output.
 
+## Tenant Isolation
+
+Application-layer authorization remains mandatory for every org/project route.
+Phase 8 also installs PostgreSQL RLS policies for tenant-owned tables and tests
+them through a non-owner database role. Hosted deployments should move the app
+runtime to a non-owner DB role before treating RLS as full production
+enforcement.
+
+## Rate Limiting
+
+Hosted and production API deployments require Redis-backed rate limiting unless
+an explicit isolated memory override is set. Rate-limit storage keys hash token,
+actor, email, and device-code material before writing to memory or Redis.
+
+## Slack Privacy
+
+Slack digest delivery is opt-in and aggregate-only. It must not include
+developer names, machine IDs, raw evidence, env values, tokens, DSNs, or
+individual ranking. Sending is admin/owner gated, rate-limited, and audited.
+
 ## Release Security
 
-Release hardening is deferred but required before public distribution: signed binaries, checksums, SBOMs, provenance, and documented verification steps.
+Release artifacts have checksums and CI artifact smoke. Signing/provenance is
+not implemented yet and remains required before public distribution.

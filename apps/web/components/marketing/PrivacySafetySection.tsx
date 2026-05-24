@@ -34,8 +34,8 @@ const trustCards: Array<{
   },
   {
     icon: "audit",
-    title: "Audit logs",
-    copy: "Token creation, upload events, and auth actions are logged for team accountability.",
+    title: "Aggregate digests",
+    copy: "Slack delivery is opt-in and limited to project-level setup health, failures, and privacy footer.",
   },
 ];
 

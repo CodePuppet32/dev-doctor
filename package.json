@@ -19,6 +19,8 @@
     "release:cli:dry-run": "node scripts/release-cli-dry-run.mjs",
     "deployment:preflight": "node scripts/deployment-preflight.mjs",
     "retention:dry-run": "node scripts/retention-dry-run.mjs",
+    "retention:execute": "node scripts/retention-dry-run.mjs --execute --confirm=delete-old-check-runs",
+    "pilot:validate": "node scripts/pilot-validate-local.mjs",
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
     "db:seed": "tsx prisma/seed.ts",

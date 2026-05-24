@@ -171,6 +171,16 @@ export function canReadAuditLogs(context: AuthContext, orgId: string): boolean {
   return hasRoleAtLeast(context, orgId, "admin");
 }
 
+export function canSendSlackDigest(
+  context: AuthContext,
+  orgId: string,
+): boolean {
+  if (isDevelopmentActor(context)) {
+    return true;
+  }
+  return hasRoleAtLeast(context, orgId, "admin");
+}
+
 export function canManageProjects(
   context: AuthContext,
   orgId: string,

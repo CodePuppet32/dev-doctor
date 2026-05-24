@@ -179,12 +179,12 @@ export async function registerProjectRoutes(
         );
       }
       if (
-        !enforceRateLimit(request, reply, {
+        !(await enforceRateLimit(request, reply, {
           bucket: "project-token-create",
           key: `${request.params.orgId}:${request.authContext.actor_id}`,
           limit: 30,
           windowMs: 60_000,
-        })
+        }))
       ) {
         return;
       }

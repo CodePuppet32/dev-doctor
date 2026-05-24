@@ -37,6 +37,7 @@ archives:
     files:
       - README.md
       - docs/cli-distribution.md
+      - docs/release-security.md
 
 checksum:
   name_template: checksums.txt

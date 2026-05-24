@@ -243,3 +243,22 @@ Status date: 2026-05-24.
 | Pilot onboarding   | go              | Pilot readiness, onboarding, support, feedback, and visual QA docs exist.                                                |
 | Retention          | partial         | Dry-run reporting exists; destructive cleanup remains deferred.                                                          |
 | OpenAPI            | partial         | Minimal endpoint contract exists; generated schemas remain deferred.                                                     |
+
+## Phase 8 Broader-Beta Addendum
+
+Status date: 2026-05-24.
+
+| Gate                     | Phase 8 Status      | Evidence                                                                                                                                        |
+| ------------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redis-backed rate limits | go for broader beta | Redis limiter is implemented for hosted/production, memory is local/test or explicit override only, and stable `RATE_LIMITED` responses remain. |
+| RLS / DB isolation       | partial             | Concrete policies and non-owner tests exist. Hosted app still needs a non-owner DB role before claiming full DB-enforced isolation.             |
+| Release artifacts        | partial             | Checksums and Linux archive execution smoke run in CI. Signing/provenance remains a pre-public-launch requirement.                              |
+| OpenAPI                  | go for beta         | Maintained contract covers supported beta endpoints and excludes deferred surfaces.                                                             |
+| Retention                | go for beta         | Dry-run remains default; execute requires typed confirmation and writes audit events.                                                           |
+| Slack digest             | go for opt-in pilot | Preview/send routes exist; send requires admin/owner, explicit opt-in config, rate limit, audit log, and aggregate-only content.                |
+| Real repo validation     | go                  | `pnpm pilot:validate` and compatibility report template support non-invasive pilot runs.                                                        |
+| Multi-OS confidence      | improved            | CI matrix runs CLI smoke on Linux, macOS, and Windows without Docker/Postgres dependencies.                                                     |
+
+Recommendation: broader-beta ready for design partners with written limits. Not
+ready for public/paid launch until signing/provenance, non-owner hosted DB role,
+operational monitoring, and real pilot feedback are complete.

@@ -249,3 +249,26 @@ Local validation results for this pass are captured in the implementation
 summary/final response. Remaining CI-only lanes on this workstation are Go CLI,
 Make, release dry-run, shellcheck, and Postgres integration because the local
 toolchain lacks Go/Make/shellcheck and Docker Desktop is not running.
+
+## Phase 8 Test Status
+
+Status date: 2026-05-24.
+
+New or expanded coverage:
+
+- API unit tests for Redis limiter behavior, hashed keys, production limiter
+  safety, OpenAPI path coverage, Slack digest preview/send, and retention
+  confirmation.
+- Postgres integration test for RLS with a non-owner role.
+- Go profile path handling test for relative and absolute profile roots.
+- CI matrix smoke for CLI commands on Ubuntu, macOS, and Windows.
+- Release workflows verify checksums and execute the Linux archive.
+
+Remaining gaps:
+
+- Hosted app running as a non-owner DB role.
+- Signed/provenance-backed artifact verification.
+- Real pilot repo compatibility results.
+- Runtime Docker Compose smoke for API/web/worker together.
+- Production metrics/alerts around rate limiting, retention, and Slack send
+  failures.

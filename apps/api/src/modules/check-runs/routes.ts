@@ -144,12 +144,12 @@ export async function registerCheckRunRoutes(
         return;
       }
       if (
-        !enforceRateLimit(request, reply, {
+        !(await enforceRateLimit(request, reply, {
           bucket: "check-run-upload",
           key: `${request.params.orgId}:${request.params.projectId}:${request.authContext.actor_id}`,
           limit: 120,
           windowMs: 60_000,
-        })
+        }))
       ) {
         return;
       }

@@ -46,11 +46,11 @@ export async function registerAuthRoutes(
 ): Promise<void> {
   app.post("/v1/auth/device/start", async (request, reply) => {
     if (
-      !enforceRateLimit(request, reply, {
+      !(await enforceRateLimit(request, reply, {
         bucket: "auth-device-start",
         limit: 20,
         windowMs: 60_000,
-      })
+      }))
     ) {
       return;
     }
@@ -94,12 +94,12 @@ export async function registerAuthRoutes(
   app.post("/v1/auth/device/poll", async (request, reply) => {
     const body = devicePollSchema.parse(request.body);
     if (
-      !enforceRateLimit(request, reply, {
+      !(await enforceRateLimit(request, reply, {
         bucket: "auth-device-poll",
         key: hashToken(body.device_code),
         limit: 60,
         windowMs: 60_000,
-      })
+      }))
     ) {
       return;
     }
@@ -201,12 +201,12 @@ export async function registerAuthRoutes(
       return;
     }
     if (
-      !enforceRateLimit(request, reply, {
+      !(await enforceRateLimit(request, reply, {
         bucket: "auth-device-approve",
         key: request.authContext.actor_id,
         limit: 30,
         windowMs: 60_000,
-      })
+      }))
     ) {
       return;
     }
@@ -293,11 +293,11 @@ export async function registerAuthRoutes(
 
   app.post("/v1/auth/beta/login", async (request, reply) => {
     if (
-      !enforceRateLimit(request, reply, {
+      !(await enforceRateLimit(request, reply, {
         bucket: "auth-beta-login",
         limit: 20,
         windowMs: 60_000,
-      })
+      }))
     ) {
       return;
     }
@@ -315,12 +315,12 @@ export async function registerAuthRoutes(
     const configuredOrgId = betaInviteOrgId();
     if (!inviteCodesMatch(body.inviteCode, configuredInvite)) {
       if (
-        !enforceRateLimit(request, reply, {
+        !(await enforceRateLimit(request, reply, {
           bucket: "auth-beta-login-failure",
           key: `${request.ip}:${body.email.toLowerCase()}`,
           limit: 5,
           windowMs: 60_000,
-        })
+        }))
       ) {
         return;
       }

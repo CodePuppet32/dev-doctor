@@ -105,6 +105,49 @@ jobs:
           (cd "$python_fixture" && "$GITHUB_WORKSPACE/dist/devdoctor" init --stack python)
           (cd "$python_fixture" && "$GITHUB_WORKSPACE/dist/devdoctor" ci validate --json)
 
+  cli-smoke-matrix:
+    name: CLI smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: cli/go.sum
+
+      - name: Build CLI
+        shell: bash
+        working-directory: cli
+        run: |
+          set -euo pipefail
+          mkdir -p ../dist
+          suffix=""
+          if [ "${RUNNER_OS}" = "Windows" ]; then suffix=".exe"; fi
+          go build \
+            -ldflags "-s -w -X github.com/devdoctor/devdoctor/cli/internal/version.Version=0.0.0-ci -X github.com/devdoctor/devdoctor/cli/internal/version.Commit=${GITHUB_SHA} -X github.com/devdoctor/devdoctor/cli/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X github.com/devdoctor/devdoctor/cli/internal/version.Channel=dev" \
+            -o "../dist/devdoctor${suffix}" ./cmd/devdoctor
+
+      - name: Run CLI smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="./dist/devdoctor"
+          if [ "${RUNNER_OS}" = "Windows" ]; then bin="./dist/devdoctor.exe"; fi
+          "$bin" --help
+          "$bin" version
+          "$bin" --version
+          fixture="$(mktemp -d)"
+          cp examples/python-fastapi-uv/pyproject.toml "$fixture/pyproject.toml"
+          cp examples/python-fastapi-uv/uv.lock "$fixture/uv.lock"
+          (cd "$fixture" && "$GITHUB_WORKSPACE/$bin" init --stack python)
+          (cd "$fixture" && "$GITHUB_WORKSPACE/$bin" ci validate --json)
+          (cd "$fixture" && "$GITHUB_WORKSPACE/$bin" check --json --no-upload || test "$?" -eq 1)
+
   postgres-integration:
     name: API Postgres integration
     runs-on: ubuntu-latest

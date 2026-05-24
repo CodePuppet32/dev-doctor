@@ -328,4 +328,173 @@ describePostgres("postgres integration lane", () => {
     });
     expect(revoked.statusCode).toBe(401);
   });
+
+  it("enforces tenant RLS policies for a non-owner database role", async () => {
+    const createdOrgIds: string[] = [];
+    const roleName = `devdoctor_rls_${crypto.randomUUID().replace(/-/g, "")}`;
+    const rolePassword = `rls_${crypto.randomUUID().replace(/-/g, "")}`;
+    let tenant: PrismaClient | null = null;
+
+    try {
+      const ownOrg = await app.inject({
+        method: "POST",
+        url: "/v1/orgs",
+        payload: { name: "RLS Own", slug: `rls-own-${crypto.randomUUID()}` },
+      });
+      const ownOrgId = ownOrg.json<{ organization: { id: string } }>()
+        .organization.id;
+      createdOrgIds.push(ownOrgId);
+      const ownProject = await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${ownOrgId}/projects`,
+        payload: { name: "RLS Own Project", slug: "rls-own" },
+      });
+      const ownProjectId = ownProject.json<{ project: { id: string } }>()
+        .project.id;
+      await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/check-runs`,
+        payload: payload("rls-own-run"),
+      });
+
+      const otherOrg = await app.inject({
+        method: "POST",
+        url: "/v1/orgs",
+        payload: {
+          name: "RLS Other",
+          slug: `rls-other-${crypto.randomUUID()}`,
+        },
+      });
+      const otherOrgId = otherOrg.json<{ organization: { id: string } }>()
+        .organization.id;
+      createdOrgIds.push(otherOrgId);
+      const otherProject = await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${otherOrgId}/projects`,
+        payload: { name: "RLS Other Project", slug: "rls-other" },
+      });
+      const otherProjectId = otherProject.json<{ project: { id: string } }>()
+        .project.id;
+      await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${otherOrgId}/projects/${otherProjectId}/check-runs`,
+        payload: payload("rls-other-run"),
+      });
+      const otherToken = await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${otherOrgId}/projects/${otherProjectId}/tokens`,
+        payload: { name: "other", scopes: ["check_run:write"] },
+      });
+      const otherTokenId = otherToken.json<{ token: { id: string } }>().token
+        .id;
+
+      await createTenantTestRole(prisma, roleName, rolePassword);
+      tenant = new PrismaClient({
+        datasources: {
+          db: { url: databaseUrlForRole(roleName, rolePassword) },
+        },
+      });
+
+      await tenant.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_org_id', ${ownOrgId}, true)`;
+        const projects = await tx.$queryRaw<
+          Array<{ id: string; org_id: string }>
+        >`SELECT id, org_id::text FROM projects ORDER BY id`;
+        expect(projects.map((project) => project.id)).toContain(ownProjectId);
+        expect(projects.map((project) => project.id)).not.toContain(
+          otherProjectId,
+        );
+        expect(projects.every((project) => project.org_id === ownOrgId)).toBe(
+          true,
+        );
+
+        const runs = await tx.$queryRaw<Array<{ run_id: string }>>`
+          SELECT run_id FROM check_runs ORDER BY run_id
+        `;
+        expect(runs.map((run) => run.run_id)).toContain("rls-own-run");
+        expect(runs.map((run) => run.run_id)).not.toContain("rls-other-run");
+
+        const logs = await tx.$queryRaw<Array<{ org_id: string }>>`
+          SELECT org_id::text FROM audit_logs
+        `;
+        expect(logs.every((log) => log.org_id === ownOrgId)).toBe(true);
+
+        const updated = await tx.$queryRaw<Array<{ id: string }>>`
+          UPDATE project_tokens SET name = 'blocked-by-rls'
+          WHERE id = ${otherTokenId}::uuid
+          RETURNING id
+        `;
+        expect(updated).toHaveLength(0);
+      });
+
+      await expect(
+        tenant.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT set_config('app.current_org_id', ${ownOrgId}, true)`;
+          await tx.$executeRaw`
+            INSERT INTO project_tokens (
+              org_id,
+              project_id,
+              name,
+              token_hash,
+              prefix,
+              last_four,
+              scopes
+            )
+            VALUES (
+              ${otherOrgId}::uuid,
+              ${ownProjectId}::uuid,
+              'mismatched',
+              ${`rls_${crypto.randomUUID()}`},
+              'rls',
+              'test',
+              '["check_run:write"]'::jsonb
+            )
+          `;
+        }),
+      ).rejects.toThrow();
+    } finally {
+      await tenant?.$disconnect();
+      if (createdOrgIds.length > 0) {
+        await prisma.organization.deleteMany({
+          where: { org_id: { in: createdOrgIds } },
+        });
+      }
+      await dropTenantTestRole(prisma, roleName);
+    }
+  });
 });
+
+async function createTenantTestRole(
+  prisma: PrismaClient,
+  roleName: string,
+  password: string,
+): Promise<void> {
+  const role = quoteIdent(roleName);
+  await prisma.$executeRawUnsafe(
+    `CREATE ROLE ${role} LOGIN PASSWORD '${password}'`,
+  );
+  await prisma.$executeRawUnsafe(
+    `GRANT USAGE ON SCHEMA public, app TO ${role}`,
+  );
+  await prisma.$executeRawUnsafe(
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${role}`,
+  );
+}
+
+async function dropTenantTestRole(
+  prisma: PrismaClient,
+  roleName: string,
+): Promise<void> {
+  await prisma.$executeRawUnsafe(`DROP ROLE IF EXISTS ${quoteIdent(roleName)}`);
+}
+
+function databaseUrlForRole(roleName: string, password: string): string {
+  const url = new URL(process.env.DATABASE_URL!);
+  url.username = roleName;
+  url.password = password;
+  return url.toString();
+}
+
+function quoteIdent(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}

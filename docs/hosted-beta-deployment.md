@@ -10,7 +10,7 @@ web, worker, and optional webhook services backed by managed Postgres and Redis.
 - Worker: BullMQ worker from `apps/worker/Dockerfile`.
 - Webhook: optional receiver from `apps/webhook/Dockerfile`.
 - Postgres: required persistent store.
-- Redis: required for worker queues and future distributed rate limits.
+- Redis: required for worker queues and distributed API rate limits.
 
 ## Required Secrets And Env
 
@@ -25,7 +25,10 @@ API:
 - `DEVDOCTOR_BETA_INVITE_CODE`
 - `DEVDOCTOR_BETA_INVITE_ORG_ID`
 - `DEVDOCTOR_BETA_INVITE_ROLE=developer` or `viewer`
-- `REDIS_URL` when worker-backed features are enabled
+- `REDIS_URL`
+- `DEVDOCTOR_RATE_LIMIT_BACKEND=redis` when forcing Redis limiter selection
+- `DEVDOCTOR_SLACK_DELIVERY_ENABLED=true` only after an org explicitly opts in
+- `DEVDOCTOR_SLACK_WEBHOOK_URL` only for opted-in Slack incoming webhook delivery
 
 Web:
 
@@ -52,6 +55,10 @@ Production API startup fails without `DATABASE_URL`, without a non-default
 `TOKEN_HASH_SECRET`, or with `DEVDOCTOR_STORE=memory`. `/ready` returns HTTP 503
 if the configured store cannot answer a simple readiness query.
 
+Production and hosted beta also fail closed without Redis-backed rate limiting
+unless `DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT=1` is set for a documented isolated
+exception.
+
 ## Deployment Steps
 
 Generic hosted platform:
@@ -74,7 +81,7 @@ NODE_ENV=production DEVDOCTOR_HOSTED_BETA=true pnpm deployment:preflight
 ```
 
 The preflight checks required env vars, URL shape, production auth mode, token
-hash secret posture, Redis recommendation, webhook secret posture, and prints
+hash secret posture, Redis rate-limit posture, Slack delivery posture, webhook secret posture, and prints
 the migration/readiness commands that should be part of the release checklist.
 
 Docker Compose-style:
@@ -97,7 +104,8 @@ edge proxy.
 - Webhook: `/health`.
 - Worker: startup logs for queue and Redis state.
 - Audit logs: beta login success/failure, token create/revoke/auth failure,
-  check-run upload, org/project creation, membership upsert, forbidden access.
+  check-run upload, org/project creation, membership upsert, forbidden access,
+  retention dry-run/execute, and Slack digest send.
 
 Do not log bearer tokens, invite codes, env values, DSNs, raw evidence, or raw
 command output.

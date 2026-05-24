@@ -66,6 +66,22 @@ CI runs:
 - CLI smoke commands against temporary Node and Python fixtures
 - Prisma migrations against a fresh Postgres service container
 - `RUN_POSTGRES_TESTS=1 pnpm test:postgres`
+- Redis-backed rate limiter tests in the TypeScript unit lane
+- RLS non-owner role tests in the Postgres integration lane
+- CLI smoke on Ubuntu, macOS, and Windows
+- Release dry-run checksum verification and Linux archive execution smoke
+
+## Phase 8 Manual Checks
+
+```bash
+pnpm retention:dry-run
+pnpm deployment:preflight
+pnpm pilot:validate
+node scripts/preview-slack-digest.mjs
+```
+
+Use `pnpm retention:execute` only after reviewing the dry run and confirming the
+target `DATABASE_URL`.
 
 ## Restricted Cache Directories
 

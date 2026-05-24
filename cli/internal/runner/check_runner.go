@@ -109,6 +109,9 @@ func applyProfile(root string, cfg config.Config, name string) (string, config.C
 		active.Checks = append([]config.CheckConfig(nil), profile.Checks...)
 	}
 	if profile.Root != "" {
+		if filepath.IsAbs(profile.Root) {
+			return filepath.Clean(profile.Root), active
+		}
 		return filepath.Join(root, profile.Root), active
 	}
 	return root, active

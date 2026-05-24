@@ -22,7 +22,12 @@ pnpm release:cli:dry-run
 
 The dry run builds release archives, embeds version metadata with Go ldflags,
 and writes `dist/checksums.txt`. Archives include `README.md` and this
-distribution document.
+distribution document plus `docs/release-security.md`.
+
+Release workflows verify `checksums.txt` and unpack the Linux x86_64 archive to
+run `devdoctor --help`, `devdoctor version`, `devdoctor --version`,
+`devdoctor init --stack python`, `devdoctor ci validate --json`, and
+`devdoctor check --json --no-upload`.
 
 ## Verify Checksums
 
@@ -142,6 +147,6 @@ longer need CLI login or project links.
 
 ## Signing And Provenance Roadmap
 
-Checksums are the beta integrity mechanism. Code signing, provenance
-attestations, Homebrew/Scoop packaging, and an npm wrapper are deferred until
-after the controlled beta release candidate.
+Checksums are the beta integrity mechanism. Code signing and provenance
+attestations are not implemented yet; do not present beta artifacts as signed.
+Homebrew/Scoop packaging and an npm wrapper are also deferred.

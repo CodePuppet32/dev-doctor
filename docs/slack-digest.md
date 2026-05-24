@@ -1,7 +1,8 @@
-# Slack Digest Preview
+# Slack Digest
 
-Phase 7B includes an aggregate-only Slack digest generator and preview script.
-It does not install a Slack App or send real messages by default.
+Phase 8 keeps the aggregate-only Slack digest generator and adds an opt-in send
+path. It does not install a Slack App, add interactive commands, or expose
+developer-level analytics.
 
 ## Privacy Posture
 
@@ -31,16 +32,41 @@ Digests must not include:
 node scripts/preview-slack-digest.mjs
 ```
 
-The worker module `apps/worker/src/queues/slack-digest-content.ts` generates
-Slack-compatible block content from aggregate health inputs. Tests assert that
-top failures and privacy footer are present and token-like/developer identifiers
-are absent.
+The API also exposes:
 
-## Future Opt-In Send Path
+```text
+GET /v1/orgs/{orgId}/slack/digest/preview
+```
 
-A future Slack install should be opt-in per org, scoped to an approved channel,
-rate-limited, auditable, and unsubscribe-friendly. It should reuse the same
-aggregate digest generator rather than introducing developer-level analytics.
+Authorized org readers can preview the same aggregate-only content.
+
+## Opt-In Send
+
+Sending is disabled by default. For a pilot org:
+
+1. Create or choose a Slack incoming webhook outside DevDoctor.
+2. Set `DEVDOCTOR_SLACK_DELIVERY_ENABLED=true`.
+3. Set `DEVDOCTOR_SLACK_WEBHOOK_URL` in the API environment.
+4. Send manually:
+
+```text
+POST /v1/orgs/{orgId}/slack/digest/send
+```
+
+Send requires admin/owner access, is rate-limited, and writes
+`slack_digest.sent` audit logs without storing the webhook URL.
+
+Local tests can use:
+
+```bash
+DEVDOCTOR_SLACK_MOCK_SEND=true
+```
+
+## Unsubscribe / Opt-Out
+
+Remove `DEVDOCTOR_SLACK_DELIVERY_ENABLED` or the incoming webhook URL from the
+deployment environment, then restart the API. Delete the Slack webhook from
+Slack if the pilot ends.
 
 ## Sample Digest
 

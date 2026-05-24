@@ -153,13 +153,17 @@ pnpm db:test:migrate
 pnpm test:postgres
 ```
 
-See `docs/validation.md`, `docs/cli-distribution.md`, `docs/deployment.md`, `docs/hosted-beta-deployment.md`, `docs/migration-runbook.md`, `docs/rollback-runbook.md`, `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, `docs/beta-smoke-test.md`, `docs/beta-onboarding.md`, `docs/privacy-for-developers.md`, `docs/admin-beta-guide.md`, and `docs/operations.md` for beta usage details.
+See `docs/validation.md`, `docs/cli-distribution.md`, `docs/release-security.md`, `docs/deployment.md`, `docs/hosted-beta-deployment.md`, `docs/migration-runbook.md`, `docs/rollback-runbook.md`, `docs/auth.md`, `docs/project-tokens.md`, `docs/dashboard-filters.md`, `docs/postgres-integration-tests.md`, `docs/beta-smoke-test.md`, `docs/beta-onboarding.md`, `docs/privacy-for-developers.md`, `docs/admin-beta-guide.md`, `docs/rate-limiting.md`, `docs/rls-and-tenant-isolation.md`, `docs/api.md`, `docs/data-retention.md`, `docs/slack-digest.md`, `docs/real-repo-validation.md`, and `docs/operations.md` for beta usage details.
 
 Phase 7B pilot adoption docs:
 
 - `docs/ci-source-of-truth.md`
 - `docs/github-action.md`
 - `docs/slack-digest.md`
+- `docs/commercial-beta-packaging.md`
+- `docs/demo-script.md`
+- `docs/pilot-demo-checklist.md`
+- `docs/roi-one-pager.md`
 - `docs/pilot-readiness-form.md`
 - `docs/pilot-onboarding-checklist.md`
 - `docs/pilot-support-runbook.md`

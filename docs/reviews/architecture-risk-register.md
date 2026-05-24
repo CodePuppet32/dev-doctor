@@ -78,3 +78,20 @@ Status date: 2026-05-24.
 | R-023   | mitigated       | `scripts/retention-dry-run.mjs` reports old rows without deleting; delete mode remains deferred.                                                            |
 | R-027   | mitigated       | `/openapi.json` now exposes a minimal beta endpoint contract. Full generated schemas remain Phase 8.                                                        |
 | R-028   | mitigated       | Landing page, org-name switcher, pilot visual QA checklist, and mojibake search path added for beta demos.                                                  |
+
+## Phase 8 Remediation Status
+
+Status date: 2026-05-24.
+
+| Risk ID | Phase 8 Status  | Evidence                                                                                                                                                                                       |
+| ------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-008   | mitigated       | Release workflows verify checksums and run Linux release-archive smoke; release-candidate still builds Docker images.                                                                          |
+| R-009   | mitigated       | Migration `0006_phase8_tenant_rls` adds tenant RLS policies; Postgres integration creates a non-owner role and verifies cross-org denial. Owner-bypass remains a Phase 9 hosted-app-role risk. |
+| R-010   | closed for beta | API rate limits support Redis and fail closed in production/hosted mode without Redis unless explicitly overridden.                                                                            |
+| R-014   | mitigated       | Slack send remains aggregate-only and opt-in; tests assert digest output excludes token-like and developer/machine identifiers.                                                                |
+| R-020   | mitigated       | CI includes Ubuntu/macOS/Windows CLI smoke; release workflows execute the Linux archive. Published cross-OS archive execution after download remains Phase 9.                                  |
+| R-023   | mitigated       | Retention execute mode exists with typed confirmation and audit events; audit-log deletion remains intentionally out of scope.                                                                 |
+| R-027   | closed for beta | `/openapi.json` is now a maintained beta contract covering supported routes and excluding deferred product surfaces.                                                                           |
+
+Public/paid launch still requires signed/provenance-backed artifacts, non-owner
+hosted DB role rollout, real pilot feedback, and operational metrics/alerts.

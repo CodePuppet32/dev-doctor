@@ -54,6 +54,9 @@ importers:
       fastify:
         specifier: 4.29.1
         version: 4.29.1
+      ioredis:
+        specifier: 5.8.2
+        version: 5.8.2
       zod:
         specifier: 3.25.76
         version: 3.25.76

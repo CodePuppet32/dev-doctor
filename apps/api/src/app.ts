@@ -5,9 +5,12 @@ import { registerProjectRoutes } from "./modules/projects/routes.js";
 import { registerCheckRunRoutes } from "./modules/check-runs/routes.js";
 import { registerConfigValidationRoutes } from "./modules/config-validation/routes.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
+import { registerSlackRoutes } from "./modules/slack/routes.js";
 import { createDefaultStore, type CheckRunStore } from "./lib/store.js";
 import { toErrorResponse } from "./lib/errors.js";
 import { assertProductionAuthSafety, assertProductionEnv } from "./lib/ops.js";
+import { betaOpenApiContract } from "./lib/openapi.js";
+import { closeRateLimiter } from "./lib/rate-limit.js";
 
 export async function createApp(
   options: { store?: CheckRunStore; authMode?: AuthMode } = {},
@@ -53,62 +56,18 @@ export async function createApp(
       });
     }
   });
-  app.get("/openapi.json", async () => ({
-    openapi: "3.1.0",
-    info: { title: "DevDoctor API", version: "0.1.0" },
-    paths: {
-      "/health": { get: { summary: "API liveness" } },
-      "/ready": { get: { summary: "API readiness and persistence status" } },
-      "/v1/auth/whoami": { get: { summary: "Current authenticated actor" } },
-      "/v1/auth/beta-login": {
-        post: { summary: "Controlled beta invite login" },
-      },
-      "/v1/auth/logout": { post: { summary: "Revoke current CLI session" } },
-      "/v1/orgs": {
-        get: { summary: "List organizations visible to the actor" },
-        post: { summary: "Create an organization" },
-      },
-      "/v1/orgs/{orgId}/dashboard": {
-        get: { summary: "Aggregate organization setup health" },
-      },
-      "/v1/orgs/{orgId}/projects": {
-        get: { summary: "List projects in an organization" },
-        post: { summary: "Create a project" },
-      },
-      "/v1/orgs/{orgId}/projects/{projectId}": {
-        get: { summary: "Get project metadata" },
-      },
-      "/v1/orgs/{orgId}/projects/{projectId}/check-runs": {
-        get: { summary: "List sanitized check runs" },
-        post: { summary: "Upload a sanitized check run" },
-      },
-      "/v1/orgs/{orgId}/projects/{projectId}/check-runs/{runId}": {
-        get: { summary: "Get one sanitized check run" },
-      },
-      "/v1/orgs/{orgId}/projects/{projectId}/health": {
-        get: { summary: "Project health summary" },
-      },
-      "/v1/orgs/{orgId}/projects/{projectId}/top-failures": {
-        get: { summary: "Project top recurring failures" },
-      },
-      "/v1/orgs/{orgId}/projects/{projectId}/tokens": {
-        get: { summary: "List project tokens without plaintext values" },
-        post: { summary: "Create a scoped project token" },
-      },
-      "/v1/orgs/{orgId}/projects/{projectId}/tokens/{tokenId}": {
-        delete: { summary: "Revoke a project token" },
-      },
-    },
-  }));
+  app.get("/openapi.json", async () => betaOpenApiContract);
 
   await registerAuthRoutes(app, store);
   await registerOrgRoutes(app, store);
   await registerProjectRoutes(app, store);
   await registerCheckRunRoutes(app, store);
+  await registerSlackRoutes(app, store);
   await registerConfigValidationRoutes(app);
 
   app.addHook("onClose", async () => {
     await store.close?.();
+    await closeRateLimiter();
   });
 
   return app;

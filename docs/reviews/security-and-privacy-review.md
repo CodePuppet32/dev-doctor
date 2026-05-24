@@ -326,3 +326,19 @@ Remaining controlled-beta risks are accepted with documented limits: app-level
 org authorization remains the primary boundary until RLS policies are
 implemented, rate limiting is still process-local, and data retention cleanup is
 deferred until beta volume is known.
+
+## Phase 8 Security And Privacy Status
+
+Status date: 2026-05-24.
+
+| Finding                          | Phase 8 Status      | Notes                                                                                                                                                                  |
+| -------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SEC-007 / RLS policies           | mitigated           | Concrete RLS policies and non-owner tests now exist. Hosted deployments still need a non-owner app DB role before treating RLS as fully active production enforcement. |
+| SEC-008 / in-process rate limits | closed for beta     | Redis-backed limiter is implemented and required for hosted/production unless explicitly overridden. Keys hash request-specific material.                              |
+| Slack digest privacy             | go for opt-in pilot | Send route remains aggregate-only, excludes forbidden fields, requires admin/owner, and audits delivery without storing webhook secrets.                               |
+| Retention privacy                | go for beta         | Retention deletes check-run data only after typed confirmation and retains audit logs by default.                                                                      |
+| Release artifact trust           | partial             | Checksums and artifact smoke exist; signing/provenance remains required before public distribution.                                                                    |
+
+No Phase 8 changes introduce AI features, remote shell execution, SaaS-supplied
+commands, automatic fix PRs, billing, enterprise SSO, marketplace, Kubernetes,
+or individual developer analytics.
