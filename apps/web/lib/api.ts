@@ -79,7 +79,8 @@ const baseUrl = (
 
 export async function apiGet<T>(path: string): Promise<T | null> {
   try {
-    const sessionToken = cookies().get(sessionCookieName())?.value;
+    const cookieStore = await cookies();
+    const sessionToken = cookieStore.get(sessionCookieName())?.value;
     const response = await fetch(`${baseUrl}${path}`, {
       cache: "no-store",
       headers: sessionToken

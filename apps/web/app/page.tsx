@@ -1,42 +1,41 @@
-import Link from "next/link";
-import { EmptyState } from "@/components/EmptyState";
-import { PrivacyNotice } from "@/components/PrivacyNotice";
-import { apiGet } from "@/lib/api";
+import type { Metadata } from "next";
+import { CinematicLandingPage } from "@/components/marketing/CinematicLandingPage";
+import { MarketingFooter } from "@/components/marketing/MarketingFooter";
+import { MarketingNav } from "@/components/marketing/MarketingNav";
 
-export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "DevDoctor - Local-first developer environment health",
+  description:
+    "DevDoctor helps developers diagnose local setup issues and gives teams privacy-first setup health insights across Node, Python, Docker, env files, Postgres, Redis, and Git.",
+  openGraph: {
+    title: "DevDoctor - Local-first developer environment health",
+    description:
+      "Make every repo setup-clean with local setup checks, safe fix plans, and optional sanitized team dashboards.",
+    type: "website",
+    images: [
+      {
+        url: "/og-devdoctor.svg",
+        width: 1200,
+        height: 630,
+        alt: "DevDoctor setup health dashboard preview",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DevDoctor - Local-first developer environment health",
+    description:
+      "Local-first setup diagnosis and privacy-first team setup health for developer environments.",
+    images: ["/og-devdoctor.svg"],
+  },
+};
 
-interface OrgsResponse {
-  organizations: Array<{ id: string; name: string; slug: string }>;
-}
-
-export default async function HomePage() {
-  const data = await apiGet<OrgsResponse>("/v1/orgs");
-  const orgs = data?.organizations ?? [];
+export default function MarketingPage() {
   return (
-    <>
-      <PrivacyNotice />
-      <h2 className="page-title">Setup Health</h2>
-      <p className="page-subtitle">
-        Aggregate local setup readiness across projects, without named developer
-        visibility by default.
-      </p>
-      {orgs.length === 0 ? (
-        <EmptyState
-          title="No organization data"
-          body="Start the local API, run the demo seed, then upload a sanitized check run to populate setup health."
-        />
-      ) : (
-        <section className="card">
-          <h3>Organizations</h3>
-          <ul className="stacked-list">
-            {orgs.map((org) => (
-              <li key={org.id}>
-                <Link href={`/orgs/${org.id}`}>{org.name}</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </>
+    <main className="marketing-page">
+      <MarketingNav />
+      <CinematicLandingPage />
+      <MarketingFooter />
+    </main>
   );
 }

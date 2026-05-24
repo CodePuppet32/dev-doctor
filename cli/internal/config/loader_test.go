@@ -37,6 +37,40 @@ func TestParseRejectsUnknownProviderID(t *testing.T) {
 	}
 }
 
+func TestParseRejectsUnknownCommandApproval(t *testing.T) {
+	_, err := Parse([]byte(`version: 1
+project:
+  name: demo
+commands:
+  bad:
+    command:
+      argv: ["pnpm", "install"]
+    risk: repo_command_requires_consent
+    approval: sometimes
+`))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestParseAcceptsSupportedCommandApprovalModes(t *testing.T) {
+	for _, mode := range KnownApprovalModes {
+		_, err := Parse([]byte(`version: 1
+project:
+  name: demo
+commands:
+  install:
+    command:
+      argv: ["pnpm", "install"]
+    risk: repo_command_requires_consent
+    approval: ` + mode + `
+`))
+		if err != nil {
+			t.Fatalf("expected approval mode %s to validate: %v", mode, err)
+		}
+	}
+}
+
 func TestParseAcceptsPythonConfig(t *testing.T) {
 	cfg, err := Parse([]byte(`version: 1
 project:

@@ -1,9 +1,35 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-const DEFAULT_HASH_SECRET = "devdoctor-local-beta-token-hash-secret";
+export const DEFAULT_HASH_SECRET = "devdoctor-local-beta-token-hash-secret";
 
 export function tokenHashSecret(): string {
-  return process.env.TOKEN_HASH_SECRET ?? DEFAULT_HASH_SECRET;
+  const configured = process.env.TOKEN_HASH_SECRET;
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "test") {
+    return DEFAULT_HASH_SECRET;
+  }
+  throw new Error(
+    "TOKEN_HASH_SECRET is required outside NODE_ENV=test. Use an explicit local development secret or a generated production secret.",
+  );
+}
+
+export function assertTokenHashSecretSafety(): void {
+  const configured = process.env.TOKEN_HASH_SECRET;
+  if (process.env.NODE_ENV === "test" && !configured) {
+    return;
+  }
+  if (!configured) {
+    throw new Error(
+      "TOKEN_HASH_SECRET is required outside NODE_ENV=test. Changing it revokes existing CLI sessions and project tokens.",
+    );
+  }
+  if (configured === DEFAULT_HASH_SECRET) {
+    throw new Error(
+      "Refusing to start with the built-in TOKEN_HASH_SECRET. Set a deployment-specific secret.",
+    );
+  }
 }
 
 export function hashToken(token: string): string {

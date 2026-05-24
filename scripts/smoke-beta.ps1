@@ -11,7 +11,7 @@ $env:DATABASE_URL = $DatabaseUrl
 $env:DEVDOCTOR_API_URL = $ApiUrl
 $env:DEVDOCTOR_WEB_URL = $WebUrl
 if (!$env:TOKEN_HASH_SECRET) {
-  $env:TOKEN_HASH_SECRET = "devdoctor-local-beta-token-hash-secret"
+  $env:TOKEN_HASH_SECRET = "devdoctor-local-smoke-token-hash-secret"
 }
 
 Set-Location $root

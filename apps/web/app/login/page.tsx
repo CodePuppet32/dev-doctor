@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
 
-export default function LoginPage({
+export default async function LoginPage({
   searchParams,
 }: {
-  searchParams?: { error?: string };
+  searchParams?: Promise<{ error?: string }>;
 }) {
+  const params = await searchParams;
   return (
     <>
       <h2 className="page-title">Beta Login</h2>
@@ -27,7 +28,7 @@ export default function LoginPage({
           </label>
           <button type="submit">Log in</button>
         </form>
-        {searchParams?.error ? (
+        {params?.error ? (
           <p className="status-fail">Login failed. Check the invite code.</p>
         ) : null}
       </section>

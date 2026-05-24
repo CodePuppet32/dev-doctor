@@ -43,6 +43,16 @@ export async function registerOrgRoutes(
       return;
     }
     if (request.authContext.actor_type !== "development") {
+      await store.createAuditLog({
+        orgId: request.authContext.memberships[0]?.org_id ?? "unknown",
+        actorType: request.authContext.actor_type,
+        actorId: request.authContext.actor_id,
+        authMethod: request.authContext.auth_method,
+        action: "access.forbidden",
+        targetType: "organization",
+        metadata: { reason: "org_create_requires_development_auth" },
+        requestId: request.id,
+      });
       return reply.status(403).send(
         toErrorResponse({
           code: "FORBIDDEN",
@@ -55,6 +65,17 @@ export async function registerOrgRoutes(
     const organization = await store.createOrganization({
       name: body.name,
       slug: body.slug ?? body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    });
+    await store.createAuditLog({
+      orgId: organization.id,
+      actorType: request.authContext.actor_type,
+      actorId: request.authContext.actor_id,
+      authMethod: request.authContext.auth_method,
+      action: "organization.created",
+      targetType: "organization",
+      targetId: organization.id,
+      metadata: { slug: organization.slug },
+      requestId: request.id,
     });
     return reply.status(201).send({ organization });
   });
@@ -132,6 +153,16 @@ export async function registerOrgRoutes(
         return;
       }
       if (!canReadAuditLogs(request.authContext, request.params.orgId)) {
+        await store.createAuditLog({
+          orgId: request.params.orgId,
+          actorType: request.authContext.actor_type,
+          actorId: request.authContext.actor_id,
+          authMethod: request.authContext.auth_method,
+          action: "access.forbidden",
+          targetType: "audit_log",
+          metadata: { reason: "missing_audit_log_read" },
+          requestId: request.id,
+        });
         return reply.status(403).send(
           toErrorResponse({
             code: "FORBIDDEN",

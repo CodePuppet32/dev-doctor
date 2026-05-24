@@ -107,6 +107,16 @@ var KnownFixRisks = []string{
 	"unsupported",
 }
 
+var KnownApprovalModes = []string{
+	"not_required",
+	"first_run",
+	"always",
+	"typed",
+	"manual_only",
+	"every_run",
+	"never",
+}
+
 func Validate(cfg Config) error {
 	if cfg.Version == 0 {
 		return errors.New("missing version")
@@ -167,6 +177,9 @@ func Validate(cfg Config) error {
 		}
 		if !slices.Contains(KnownFixRisks, command.Risk) {
 			return fmt.Errorf("commands.%s.risk is invalid: %s", name, command.Risk)
+		}
+		if !slices.Contains(KnownApprovalModes, command.Approval) {
+			return fmt.Errorf("commands.%s.approval is invalid: %s", name, command.Approval)
 		}
 	}
 
@@ -287,6 +300,12 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if cfg.Commands == nil {
 		cfg.Commands = map[string]CommandConfig{}
+	}
+	for name, command := range cfg.Commands {
+		if command.Approval == "" {
+			command.Approval = "every_run"
+			cfg.Commands[name] = command
+		}
 	}
 	if cfg.Checks == nil {
 		cfg.Checks = []CheckConfig{}

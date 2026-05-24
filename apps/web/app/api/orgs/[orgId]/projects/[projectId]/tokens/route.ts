@@ -1,24 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { apiBaseUrl, sessionCookieName } from "@/lib/api";
+import { rejectUntrustedMutationOrigin } from "@/lib/server-security";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { orgId: string; projectId: string } },
+  { params }: { params: Promise<{ orgId: string; projectId: string }> },
 ) {
-  return proxyTokenRequest(request, params, "GET");
+  return proxyTokenRequest(request, await params, "GET");
 }
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { orgId: string; projectId: string } },
+  { params }: { params: Promise<{ orgId: string; projectId: string }> },
 ) {
-  if (isCrossOrigin(request)) {
-    return NextResponse.json(
-      { error: { code: "CSRF_REJECTED" } },
-      { status: 403 },
-    );
+  const csrf = rejectUntrustedMutationOrigin(request);
+  if (csrf) {
+    return csrf;
   }
-  return proxyTokenRequest(request, params, "POST", await request.text());
+  return proxyTokenRequest(request, await params, "POST", await request.text());
 }
 
 async function proxyTokenRequest(
@@ -59,9 +58,4 @@ async function passthrough(response: Response) {
         response.headers.get("content-type") ?? "application/json",
     },
   });
-}
-
-function isCrossOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  return Boolean(origin && new URL(origin).host !== new URL(request.url).host);
 }

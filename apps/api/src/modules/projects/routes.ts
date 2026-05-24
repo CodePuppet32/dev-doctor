@@ -62,6 +62,20 @@ export async function registerProjectRoutes(
         return;
       }
       if (!canManageProjects(request.authContext, request.params.orgId)) {
+        await store.createAuditLog({
+          orgId: request.params.orgId,
+          actorUserId:
+            request.authContext.actor_type === "user"
+              ? request.authContext.actor_id
+              : null,
+          actorType: request.authContext.actor_type,
+          actorId: request.authContext.actor_id,
+          authMethod: request.authContext.auth_method,
+          action: "access.forbidden",
+          targetType: "project",
+          metadata: { reason: "missing_projects_manage" },
+          requestId: request.id,
+        });
         return reply.status(403).send(
           toErrorResponse({
             code: "FORBIDDEN",
@@ -84,6 +98,22 @@ export async function registerProjectRoutes(
           }),
         );
       }
+      await store.createAuditLog({
+        orgId: request.params.orgId,
+        projectId: project.id,
+        actorUserId:
+          request.authContext.actor_type === "user"
+            ? request.authContext.actor_id
+            : null,
+        actorType: request.authContext.actor_type,
+        actorId: request.authContext.actor_id,
+        authMethod: request.authContext.auth_method,
+        action: "project.created",
+        targetType: "project",
+        targetId: project.id,
+        metadata: { slug: project.slug },
+        requestId: request.id,
+      });
       return reply.status(201).send({ project });
     },
   );
@@ -139,6 +169,7 @@ export async function registerProjectRoutes(
           request.params.projectId,
         )
       ) {
+        await auditForbiddenProjectTokenManage(store, request);
         return reply.status(403).send(
           toErrorResponse({
             code: "FORBIDDEN",
@@ -222,6 +253,7 @@ export async function registerProjectRoutes(
           request.params.projectId,
         )
       ) {
+        await auditForbiddenProjectTokenManage(store, request);
         return reply.status(403).send(
           toErrorResponse({
             code: "FORBIDDEN",
@@ -260,6 +292,7 @@ export async function registerProjectRoutes(
           request.params.projectId,
         )
       ) {
+        await auditForbiddenProjectTokenManage(store, request);
         return reply.status(403).send(
           toErrorResponse({
             code: "FORBIDDEN",
@@ -301,6 +334,35 @@ export async function registerProjectRoutes(
       return { token: sanitizeProjectToken(token) };
     },
   );
+}
+
+async function auditForbiddenProjectTokenManage(
+  store: CheckRunStore,
+  request: {
+    id: string;
+    params: { orgId: string; projectId: string };
+    authContext: {
+      actor_type: string;
+      actor_id: string;
+      auth_method?: string | null;
+    };
+  },
+): Promise<void> {
+  await store.createAuditLog({
+    orgId: request.params.orgId,
+    projectId: request.params.projectId,
+    actorUserId:
+      request.authContext.actor_type === "user"
+        ? request.authContext.actor_id
+        : null,
+    actorType: request.authContext.actor_type,
+    actorId: request.authContext.actor_id,
+    authMethod: request.authContext.auth_method,
+    action: "access.forbidden",
+    targetType: "project_token",
+    metadata: { reason: "missing_project_token_manage" },
+    requestId: request.id,
+  });
 }
 
 function sanitizeProjectToken(token: {

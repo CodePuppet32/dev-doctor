@@ -6,17 +6,18 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage({
   params,
 }: {
-  params: { orgId: string };
+  params: Promise<{ orgId: string }>;
 }) {
+  const { orgId } = await params;
   const auditData = await apiGet<{ auditLogs: AuditLog[] }>(
-    `/v1/orgs/${params.orgId}/audit-logs`,
+    `/v1/orgs/${orgId}/audit-logs`,
   );
   const auditLogs = auditData?.auditLogs ?? [];
   return (
     <>
       <h2 className="page-title">Settings</h2>
       <p className="page-subtitle">
-        Organization {params.orgId} privacy and telemetry posture.
+        Organization {orgId} privacy and telemetry posture.
       </p>
       <PrivacyNotice />
       <section className="card">
