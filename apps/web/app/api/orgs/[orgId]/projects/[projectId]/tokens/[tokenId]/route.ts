@@ -8,7 +8,6 @@ export async function DELETE(
     params,
   }: { params: Promise<{ orgId: string; projectId: string; tokenId: string }> },
 ) {
-  const resolvedParams = await params;
   const csrf = rejectUntrustedMutationOrigin(request);
   if (csrf) {
     return csrf;
@@ -20,12 +19,13 @@ export async function DELETE(
       { status: 401 },
     );
   }
+  const { orgId, projectId, tokenId } = await params;
   const response = await fetch(
     `${apiBaseUrl()}/v1/orgs/${encodeURIComponent(
-      resolvedParams.orgId,
-    )}/projects/${encodeURIComponent(
-      resolvedParams.projectId,
-    )}/tokens/${encodeURIComponent(resolvedParams.tokenId)}`,
+      orgId,
+    )}/projects/${encodeURIComponent(projectId)}/tokens/${encodeURIComponent(
+      tokenId,
+    )}`,
     {
       method: "DELETE",
       headers: { authorization: `Bearer ${token}` },

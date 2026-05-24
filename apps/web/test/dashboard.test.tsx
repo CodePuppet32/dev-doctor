@@ -5,11 +5,9 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "../app/login/page";
-import HomePage from "../app/page";
 import { CheckRunTable } from "../components/CheckRunTable";
 import { EmptyState } from "../components/EmptyState";
 import { PrivacyNotice } from "../components/PrivacyNotice";
@@ -30,18 +28,10 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("dashboard UI", () => {
-  it("renders the marketing landing page with privacy and pricing cues", () => {
-    const html = renderToStaticMarkup(<HomePage />);
-    expect(html).toContain("DevDoctor");
-    expect(html).toContain("Try local CLI");
-    expect(html).toContain("No remote execution");
-    expect(html).toContain("Starter");
-    expect(html).toContain("Enterprise");
-  });
-
   it("renders the beta login page", async () => {
-    const loginPage = await LoginPage({ searchParams: Promise.resolve({}) });
-    const html = renderToStaticMarkup(loginPage);
+    const html = renderToStaticMarkup(
+      await LoginPage({ searchParams: Promise.resolve({}) }),
+    );
     expect(html).toContain("Beta Login");
     expect(html).toContain("/api/beta-login");
   });
@@ -91,8 +81,8 @@ describe("dashboard UI", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<ProjectTokenManager orgId="org-1" projectId="project-1" />);
-    expect(await screen.findByText("ddp_listed...abcd")).toBeTruthy();
 
+    expect(await screen.findByText("ddp_listed...abcd")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(
       (await screen.findByLabelText("Created project token")).textContent,

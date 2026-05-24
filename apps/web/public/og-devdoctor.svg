@@ -1,0 +1,163 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1200"
+  height="630"
+  viewBox="0 0 1200 630"
+  role="img"
+  aria-labelledby="title desc"
+>
+  <title id="title">DevDoctor marketing preview</title>
+  <desc id="desc">
+    Dark product preview for local-first developer environment health.
+  </desc>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#071018" />
+      <stop offset="0.48" stop-color="#101827" />
+      <stop offset="1" stop-color="#17111f" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#49d5c6" />
+      <stop offset="0.55" stop-color="#7aa7ff" />
+      <stop offset="1" stop-color="#b994ff" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <path
+    d="M0 500 C190 430 360 520 540 454 C750 378 930 350 1200 410 L1200 630 L0 630 Z"
+    fill="#0e2b34"
+    opacity="0.75"
+  />
+  <g transform="translate(78 86)">
+    <rect
+      x="0"
+      y="0"
+      width="1044"
+      height="458"
+      rx="28"
+      fill="#0c121c"
+      stroke="#304153"
+    />
+    <rect
+      x="44"
+      y="56"
+      width="520"
+      height="330"
+      rx="18"
+      fill="#080d13"
+      stroke="#263545"
+    />
+    <rect
+      x="604"
+      y="56"
+      width="392"
+      height="150"
+      rx="18"
+      fill="#111927"
+      stroke="#2c4051"
+    />
+    <rect
+      x="604"
+      y="232"
+      width="392"
+      height="154"
+      rx="18"
+      fill="#111927"
+      stroke="#2c4051"
+    />
+    <text
+      x="44"
+      y="425"
+      fill="#9fb1c1"
+      font-family="Arial, sans-serif"
+      font-size="24"
+    >
+      Local-first. Privacy-first. Team-aware.
+    </text>
+    <text
+      x="84"
+      y="122"
+      fill="#49d5c6"
+      font-family="Consolas, monospace"
+      font-size="28"
+    >
+      devdoctor check
+    </text>
+    <text
+      x="84"
+      y="180"
+      fill="#d7fbe8"
+      font-family="Consolas, monospace"
+      font-size="24"
+    >
+      PASS Node 20.11
+    </text>
+    <text
+      x="84"
+      y="226"
+      fill="#d7fbe8"
+      font-family="Consolas, monospace"
+      font-size="24"
+    >
+      PASS Python 3.12
+    </text>
+    <text
+      x="84"
+      y="272"
+      fill="#ffd0d0"
+      font-family="Consolas, monospace"
+      font-size="24"
+    >
+      FAIL DATABASE_URL missing
+    </text>
+    <text
+      x="84"
+      y="318"
+      fill="#ffe8b4"
+      font-family="Consolas, monospace"
+      font-size="24"
+    >
+      WARN Postgres unavailable
+    </text>
+    <text
+      x="642"
+      y="116"
+      fill="#edf5ff"
+      font-family="Arial, sans-serif"
+      font-size="34"
+      font-weight="700"
+    >
+      Setup Health 84/100
+    </text>
+    <rect x="642" y="146" width="276" height="12" rx="6" fill="#1d2a39" />
+    <rect x="642" y="146" width="232" height="12" rx="6" fill="url(#accent)" />
+    <text
+      x="642"
+      y="292"
+      fill="#edf5ff"
+      font-family="Arial, sans-serif"
+      font-size="28"
+      font-weight="700"
+    >
+      Top failures
+    </text>
+    <text
+      x="642"
+      y="336"
+      fill="#b9c7d5"
+      font-family="Arial, sans-serif"
+      font-size="22"
+    >
+      env.required
+    </text>
+    <text
+      x="642"
+      y="370"
+      fill="#b9c7d5"
+      font-family="Arial, sans-serif"
+      font-size="22"
+    >
+      postgres.ready
+    </text>
+  </g>
+</svg>

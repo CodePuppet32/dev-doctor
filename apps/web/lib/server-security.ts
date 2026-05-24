@@ -17,7 +17,7 @@ export function rejectUntrustedMutationOrigin(
   return csrfRejected();
 }
 
-function csrfRejected(): NextResponse {
+export function csrfRejected(): NextResponse {
   return NextResponse.json(
     { error: { code: "CSRF_REJECTED" } },
     { status: 403 },

@@ -7,7 +7,7 @@ export default tseslint.config(
       "**/dist/**",
       "**/.next/**",
       "**/node_modules/**",
-      "apps/web/next-env.d.ts",
+      "**/next-env.d.ts",
       "prisma/migrations/**",
     ],
   },

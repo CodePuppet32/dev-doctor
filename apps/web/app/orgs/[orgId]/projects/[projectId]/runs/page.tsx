@@ -15,7 +15,8 @@ export default async function RunsPage({
     params,
     searchParams,
   ]);
-  const filters = normalizeFilters(resolvedSearchParams);
+  const searchValues = resolvedSearchParams ?? {};
+  const filters = normalizeFilters(searchValues);
   const data = await apiGet<{ checkRuns: CheckRun[] }>(
     appendQuery(`/v1/orgs/${orgId}/projects/${projectId}/check-runs`, filters),
   );
@@ -26,7 +27,7 @@ export default async function RunsPage({
       <p className="page-subtitle">
         Sanitized runs for {projectId} in {orgId}.
       </p>
-      <RunFilters values={resolvedSearchParams} />
+      <RunFilters values={searchValues} />
       <CheckRunTable
         runs={runs}
         orgId={orgId}
