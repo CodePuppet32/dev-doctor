@@ -8,12 +8,15 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "../app/login/page";
+import { CheckResultList } from "../components/CheckResultList";
 import { CheckRunTable } from "../components/CheckRunTable";
 import { EmptyState } from "../components/EmptyState";
 import { PrivacyNotice } from "../components/PrivacyNotice";
 import { ProjectTokenManager } from "../components/ProjectTokenManager";
 import { RunFilters } from "../components/RunFilters";
 import { StackBadges } from "../components/StackBadges";
+import { TopFailuresList } from "../components/TopFailuresList";
+import { UploadInstructions } from "../components/UploadInstructions";
 
 afterEach(() => {
   cleanup();
@@ -184,5 +187,77 @@ describe("dashboard UI", () => {
     expect(
       screen.getByRole("link", { name: "Python" }).getAttribute("href"),
     ).toBe("/orgs/org-1/projects/project-1/runs?provider_id=python_runtime");
+  });
+
+  it("keeps dashboard surfaces aggregate-only and sanitized by default", () => {
+    render(
+      <>
+        <PrivacyNotice />
+        <CheckRunTable
+          orgId="org-1"
+          projectId="project-1"
+          runs={[
+            {
+              id: "run-1",
+              run_id: "cli-20260101T000000Z",
+              run_type: "check",
+              status: "fail",
+              profile_name: "api",
+              summary: { pass: 1, fail: 1, error: 0 },
+              providers: [],
+              stack_tags: ["Node"],
+              started_at: "2026-01-01T00:00:00.000Z",
+              completed_at: "2026-01-01T00:00:01.000Z",
+              created_at: "2026-01-01T00:00:01.000Z",
+              results: [],
+            },
+          ]}
+        />
+        <CheckResultList
+          results={[
+            {
+              id: "result-1",
+              check_id: "env.required",
+              provider_id: "env_files",
+              category: "environment",
+              status: "fail",
+              severity: "error",
+              message: "missing required env",
+              fix_available: true,
+              fix_risk: "manual_only",
+              evidence: [
+                {
+                  key: "DATABASE_URL",
+                  sensitivity: "secret_value",
+                },
+              ],
+            },
+          ]}
+        />
+        <TopFailuresList
+          failures={[
+            {
+              checkId: "env.required",
+              providerId: "env_files",
+              category: "environment",
+              severity: "error",
+              count: 3,
+              recommendation: "Review required environment setup.",
+            },
+          ]}
+        />
+        <UploadInstructions orgId="org-1" projectId="project-1" />
+      </>,
+    );
+
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Aggregate setup health");
+    expect(text).toContain("Uploads are optional and sanitized");
+    expect(text).toContain("env.required");
+    expect(text).toContain("env_files");
+    expect(text).not.toMatch(/Alice|Bob|machine-[0-9]+|laptop/i);
+    expect(text).not.toContain("postgresql://user:secret@localhost/db");
+    expect(text).not.toMatch(/ddp_[A-Za-z0-9_./:+-]{8,}/);
+    expect(text).not.toContain("raw command output");
   });
 });

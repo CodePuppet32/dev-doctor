@@ -1,6 +1,8 @@
 package upload
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +18,103 @@ func TestResolveSettingsDisabledByDefaultAndNoUploadWins(t *testing.T) {
 	cfg.Reporting.UploadResults = true
 	if got := ResolveSettings(cfg, false, true); got.Enabled || got.SkipReason != "--no-upload" {
 		t.Fatalf("expected --no-upload to win, got %+v", got)
+	}
+}
+
+func TestBuildPayloadGoldenNodeAndPythonPrivacyContract(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		config    config.Config
+		result    engine.RunResult
+		wantStack string
+	}{
+		{
+			name: "node",
+			config: config.Config{
+				Version:   1,
+				Project:   config.ProjectConfig{Name: "Node API"},
+				Providers: config.ProvidersConfig{Enabled: []string{"node", "env_files"}},
+				RulePacks: []config.RulePackRef{{ID: "devdoctor.node", Version: "0.1.x", Source: "builtin"}},
+			},
+			result: runResultWithEvidence("node.version", "node", "language_runtime", []engine.Evidence{
+				{Key: "node_version_found", Value: "22.0.0", Sensitivity: engine.SensitivityRepoMetadata, UploadableByDefault: true},
+				{Key: "GITHUB_TOKEN", Value: "ghp_1234567890abcdefghijklmnop", Sensitivity: engine.SensitivitySecretValue},
+				{Key: "stdout", Value: "raw output with token ddp_secret_value", Sensitivity: engine.SensitivityRawOutput},
+			}),
+			wantStack: "node",
+		},
+		{
+			name: "python",
+			config: config.Config{
+				Version:   1,
+				Project:   config.ProjectConfig{Name: "Python API"},
+				Providers: config.ProvidersConfig{Enabled: []string{"python_runtime", "python_package_manager"}},
+				RulePacks: []config.RulePackRef{{ID: "devdoctor.python", Version: "0.1.x", Source: "builtin"}},
+				Python:    config.PythonConfig{PackageManager: config.PythonPackageManagerConfig{Preferred: "uv"}},
+			},
+			result: runResultWithEvidence("python.version", "python_runtime", "language_runtime", []engine.Evidence{
+				{Key: "python_version_expected", Value: "3.12", Sensitivity: engine.SensitivityRepoMetadata, UploadableByDefault: true},
+				{Key: "python_path", Value: "/Users/alice/.pyenv/shims/python", Sensitivity: engine.SensitivityLocalMachineMetadata},
+				{Key: "DATABASE_URL", Value: "postgresql://user:secret@localhost/db", Sensitivity: engine.SensitivityRepoMetadata},
+			}),
+			wantStack: "python_runtime",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.result.Summary = engine.Summarize(tc.result.Results)
+			payload := BuildPayload(Settings{
+				OrgID:       "org",
+				ProjectID:   "project",
+				ProjectSlug: tc.name + "-api",
+			}, BuildOptions{
+				Root:      t.TempDir(),
+				Config:    tc.config,
+				Result:    tc.result,
+				StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+				EndedAt:   time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC),
+			})
+			body, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(body), tc.wantStack) {
+				t.Fatalf("payload missing expected provider metadata %q: %s", tc.wantStack, string(body))
+			}
+			for _, forbidden := range []string{
+				"postgresql://",
+				"secret@localhost",
+				"ghp_1234567890",
+				"ddp_secret_value",
+				"raw output",
+				"/Users/alice",
+				"machine",
+			} {
+				if strings.Contains(string(body), forbidden) {
+					t.Fatalf("upload payload contained forbidden value %q:\n%s", forbidden, string(body))
+				}
+			}
+		})
+	}
+}
+
+func runResultWithEvidence(
+	checkID string,
+	providerID string,
+	providerType string,
+	evidence []engine.Evidence,
+) engine.RunResult {
+	return engine.RunResult{
+		Project: "golden",
+		Results: []engine.CheckResult{{
+			ID:           checkID,
+			ProviderID:   providerID,
+			ProviderType: providerType,
+			Category:     "runtime",
+			Status:       engine.StatusPass,
+			Severity:     engine.SeverityInfo,
+			Message:      "safe check result",
+			Evidence:     evidence,
+		}},
 	}
 }
 

@@ -183,9 +183,9 @@ const plans = [
   },
   {
     name: "Pro",
-    price: "$99/team/month",
-    note: "Beta pricing for small teams",
-    cta: "Start team beta",
+    price: "Manual pilot",
+    note: "Design-partner pricing by agreement",
+    cta: "Join design partner beta",
     featured: true,
     features: [
       "Team dashboard",
@@ -197,13 +197,13 @@ const plans = [
   },
   {
     name: "Enterprise",
-    price: "Custom",
-    note: "For teams with security requirements",
+    price: "Not offered yet",
+    note: "Public enterprise motion is deferred",
     cta: "Book a demo",
     features: [
-      "Roadmap SSO/OIDC",
-      "Retention controls",
-      "Private deployment options",
+      "SSO/SAML/SCIM deferred",
+      "Advanced retention later",
+      "Private deployment later",
     ],
     advanced: [
       "Policy controls",
@@ -248,7 +248,7 @@ const faqs = [
   {
     question: "How does pricing work?",
     answer:
-      "Starter is free for local use, Pro is placeholder beta team pricing, and Enterprise is custom for teams with security requirements.",
+      "Starter is free for local use. Paid design-partner pilots are manual agreements after the go/no-go gate; no billing backend is wired.",
   },
   {
     question: "Is there a free trial?",
@@ -712,8 +712,8 @@ function PricingExperience() {
           <span>Pricing</span>
           <h2>Start local. Add the team layer when it creates leverage.</h2>
           <p>
-            Pricing is beta placeholder positioning. No billing backend is wired
-            here.
+            Pricing is beta placeholder positioning. Paid pilots require manual
+            contracting and the design-partner go/no-go gate.
           </p>
         </div>
         <div className="cinematic-price-grid">

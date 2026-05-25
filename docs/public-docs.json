@@ -1,0 +1,746 @@
+{
+  "sections": [
+    {
+      "id": "start",
+      "title": "Start",
+      "description": "Install DevDoctor, run local checks, and decide when upload is appropriate.",
+      "order": 10
+    },
+    {
+      "id": "core",
+      "title": "Core Concepts",
+      "description": "Local-first architecture, evidence sensitivity, consent, and the product loop.",
+      "order": 20
+    },
+    {
+      "id": "cli-config",
+      "title": "CLI, Config, And Providers",
+      "description": "Command reference, .devdoctor.yml, provider coverage, and authoring guidance.",
+      "order": 30
+    },
+    {
+      "id": "dashboard",
+      "title": "Dashboard",
+      "description": "Optional SaaS dashboard, project tokens, filters, and admin workflows.",
+      "order": 40
+    },
+    {
+      "id": "integrations",
+      "title": "Integrations",
+      "description": "GitHub Action, Slack digest, and API client usage.",
+      "order": 50
+    },
+    {
+      "id": "security",
+      "title": "Security And Privacy",
+      "description": "Upload safety, no remote execution, tenant isolation, retention, and release security.",
+      "order": 60
+    },
+    {
+      "id": "operations",
+      "title": "Deployment And Operations",
+      "description": "Hosted beta deployment, smoke tests, runbooks, observability, and validation.",
+      "order": 70
+    },
+    {
+      "id": "api",
+      "title": "API",
+      "description": "OpenAPI, beta endpoints, API client examples, and integration contracts.",
+      "order": 80
+    },
+    {
+      "id": "pilot",
+      "title": "Pilot Program",
+      "description": "Design partner onboarding, pilot readiness, demo checklists, and customer-facing reports.",
+      "order": 90
+    },
+    {
+      "id": "reference",
+      "title": "Reference",
+      "description": "Environment variables, exit codes, supported stacks, known limitations, glossary, and roadmap.",
+      "order": 100
+    }
+  ],
+  "docs": [
+    {
+      "title": "Documentation Overview",
+      "slug": "overview",
+      "source": "docs/index.md",
+      "section": "start",
+      "order": 5,
+      "description": "High-level map of the DevDoctor documentation set.",
+      "public": true,
+      "badges": ["Local-first"]
+    },
+    {
+      "title": "Getting Started",
+      "slug": "getting-started",
+      "source": "docs/getting-started/overview.md",
+      "section": "start",
+      "order": 10,
+      "description": "Choose the right starting path for local checks, team upload, or CI.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Installation",
+      "slug": "getting-started/installation",
+      "source": "docs/getting-started/installation.md",
+      "section": "start",
+      "order": 20,
+      "description": "Install the DevDoctor CLI and verify it is ready to run locally.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Quickstart: Local",
+      "slug": "getting-started/quickstart-local",
+      "source": "docs/getting-started/quickstart-local.md",
+      "section": "start",
+      "order": 30,
+      "description": "Run DevDoctor locally without login, network access, or upload.",
+      "public": true,
+      "badges": ["Local-first"]
+    },
+    {
+      "title": "Quickstart: Team Upload",
+      "slug": "getting-started/quickstart-team-upload",
+      "source": "docs/getting-started/quickstart-team-upload.md",
+      "section": "start",
+      "order": 40,
+      "description": "Enable optional sanitized upload for a team project.",
+      "public": true,
+      "badges": ["Admin"]
+    },
+    {
+      "title": "Quickstart: CI",
+      "slug": "getting-started/quickstart-ci",
+      "source": "docs/getting-started/quickstart-ci.md",
+      "section": "start",
+      "order": 50,
+      "description": "Run DevDoctor inside CI without changing the local-first trust model.",
+      "public": true,
+      "badges": ["Platform"]
+    },
+    {
+      "title": "Beta Onboarding",
+      "slug": "getting-started/beta-onboarding",
+      "source": "docs/beta-onboarding.md",
+      "section": "start",
+      "order": 60,
+      "description": "Controlled beta onboarding steps for teams evaluating DevDoctor.",
+      "public": true,
+      "badges": ["Beta"]
+    },
+    {
+      "title": "Core Concepts",
+      "slug": "concepts",
+      "source": "docs/concepts/overview.md",
+      "section": "core",
+      "order": 10,
+      "description": "The local-first, privacy-first concepts behind DevDoctor.",
+      "public": true,
+      "badges": ["Local-first"]
+    },
+    {
+      "title": "Architecture",
+      "slug": "concepts/architecture",
+      "source": "docs/architecture.md",
+      "section": "core",
+      "order": 20,
+      "description": "System architecture across CLI, API, web dashboard, worker, and storage.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "Product Loop",
+      "slug": "concepts/product-loop",
+      "source": "docs/mvp-product-loop.md",
+      "section": "core",
+      "order": 30,
+      "description": "How local checks, optional upload, dashboard views, and remediation fit together.",
+      "public": true,
+      "badges": ["Platform"]
+    },
+    {
+      "title": "Check-Run Ingestion",
+      "slug": "concepts/check-run-ingestion",
+      "source": "docs/check-run-ingestion.md",
+      "section": "core",
+      "order": 40,
+      "description": "How sanitized check-run reports move from CLI or CI into the dashboard.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "Telemetry Model",
+      "slug": "concepts/telemetry",
+      "source": "docs/telemetry.md",
+      "section": "core",
+      "order": 50,
+      "description": "Evidence sensitivity classes and server-owned telemetry decisions.",
+      "public": true,
+      "badges": ["Security"]
+    },
+    {
+      "title": "Consent And Execution Policy",
+      "slug": "concepts/consent-and-execution-policy",
+      "source": "docs/consent-and-execution-policy.md",
+      "section": "core",
+      "order": 60,
+      "description": "Risk classification and consent rules for fix plans and repo-defined commands.",
+      "public": true,
+      "badges": ["Security"]
+    },
+    {
+      "title": "CLI Command Reference",
+      "slug": "cli/command-reference",
+      "source": "docs/cli/command-reference.md",
+      "section": "cli-config",
+      "order": 10,
+      "description": "Commands, flags, examples, exit codes, upload behavior, and auth requirements.",
+      "public": true,
+      "badges": ["Developer", "Local-first"]
+    },
+    {
+      "title": ".devdoctor.yml Reference",
+      "slug": "config/devdoctor-yml",
+      "source": "docs/config/devdoctor-yml.md",
+      "section": "cli-config",
+      "order": 20,
+      "description": "Repo-owned configuration for providers, checks, profiles, services, and reporting.",
+      "public": true,
+      "badges": ["Security", "Advanced"]
+    },
+    {
+      "title": "Config Schema",
+      "slug": "config/schema",
+      "source": "docs/config-schema.md",
+      "section": "cli-config",
+      "order": 30,
+      "description": "Schema behavior and validation expectations for DevDoctor configuration.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "Provider Reference",
+      "slug": "providers",
+      "source": "docs/providers/overview.md",
+      "section": "cli-config",
+      "order": 40,
+      "description": "Built-in provider IDs, checks, evidence, fix plans, and limitations.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Provider Authoring",
+      "slug": "providers/authoring",
+      "source": "docs/provider-authoring.md",
+      "section": "cli-config",
+      "order": 50,
+      "description": "Guidance for extending DevDoctor provider coverage without changing product boundaries.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "Python Support",
+      "slug": "providers/python-support",
+      "source": "docs/python-support.md",
+      "section": "cli-config",
+      "order": 60,
+      "description": "Python runtime, environment, package manager, framework, and migration coverage.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Python Provider Authoring",
+      "slug": "providers/python-authoring",
+      "source": "docs/python-provider-authoring.md",
+      "section": "cli-config",
+      "order": 70,
+      "description": "Implementation guidance for Python-focused provider behavior.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "Python Onboarding Examples",
+      "slug": "providers/python-onboarding-examples",
+      "source": "docs/python-onboarding-examples.md",
+      "section": "cli-config",
+      "order": 80,
+      "description": "Example onboarding flows for Python projects.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Rule Pack Manifest",
+      "slug": "providers/rule-pack-manifest",
+      "source": "docs/rule-pack-manifest.md",
+      "section": "cli-config",
+      "order": 90,
+      "description": "Rule-pack manifest format and supported built-in rule pack metadata.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "Dashboard Overview",
+      "slug": "dashboard",
+      "source": "docs/dashboard/overview.md",
+      "section": "dashboard",
+      "order": 10,
+      "description": "Optional team dashboard, privacy boundaries, and aggregate setup health views.",
+      "public": true,
+      "badges": ["Admin"]
+    },
+    {
+      "title": "Dashboard Metrics",
+      "slug": "dashboard/metrics",
+      "source": "docs/dashboard.md",
+      "section": "dashboard",
+      "order": 20,
+      "description": "Dashboard metric definitions and safe team-level views.",
+      "public": true,
+      "badges": ["Admin"]
+    },
+    {
+      "title": "Dashboard Filters",
+      "slug": "dashboard/filters",
+      "source": "docs/dashboard-filters.md",
+      "section": "dashboard",
+      "order": 30,
+      "description": "Provider, status, severity, profile, branch, and date filtering behavior.",
+      "public": true,
+      "badges": ["Admin"]
+    },
+    {
+      "title": "Project Tokens",
+      "slug": "dashboard/project-tokens",
+      "source": "docs/project-tokens.md",
+      "section": "dashboard",
+      "order": 40,
+      "description": "Scoped project token creation, display, hashing, revocation, and upload use.",
+      "public": true,
+      "badges": ["Security", "Admin"]
+    },
+    {
+      "title": "Authentication",
+      "slug": "dashboard/auth",
+      "source": "docs/auth.md",
+      "section": "dashboard",
+      "order": 50,
+      "description": "Beta auth, actor model, device login, and session behavior.",
+      "public": true,
+      "badges": ["Security"]
+    },
+    {
+      "title": "GitHub Action",
+      "slug": "integrations/github-action",
+      "source": "docs/integrations/github-action.md",
+      "section": "integrations",
+      "order": 10,
+      "description": "Run DevDoctor in GitHub Actions while keeping execution runner-local.",
+      "public": true,
+      "badges": ["Platform"]
+    },
+    {
+      "title": "Slack Digest",
+      "slug": "integrations/slack-digest",
+      "source": "docs/integrations/slack-digest.md",
+      "section": "integrations",
+      "order": 20,
+      "description": "Aggregate-only Slack digest preview and send behavior.",
+      "public": true,
+      "badges": ["Privacy", "Admin"]
+    },
+    {
+      "title": "API Client",
+      "slug": "integrations/api-client",
+      "source": "docs/integrations/api-client.md",
+      "section": "integrations",
+      "order": 30,
+      "description": "Use the TypeScript API client against beta endpoints.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Privacy And Security",
+      "slug": "security/privacy",
+      "source": "docs/security/privacy.md",
+      "section": "security",
+      "order": 10,
+      "description": "Local-first guarantees, optional upload, blocked evidence, tokens, tenant isolation, and retention.",
+      "public": true,
+      "badges": ["Security", "Local-first"]
+    },
+    {
+      "title": "Security",
+      "slug": "security",
+      "source": "docs/security.md",
+      "section": "security",
+      "order": 20,
+      "description": "Security posture for the CLI, API, dashboard, tokens, and deployment boundaries.",
+      "public": true,
+      "badges": ["Security"]
+    },
+    {
+      "title": "Privacy For Developers",
+      "slug": "security/privacy-for-developers",
+      "source": "docs/privacy-for-developers.md",
+      "section": "security",
+      "order": 30,
+      "description": "Developer-focused explanation of what stays local and what can be uploaded.",
+      "public": true,
+      "badges": ["Privacy"]
+    },
+    {
+      "title": "Release Security",
+      "slug": "security/release-security",
+      "source": "docs/release-security.md",
+      "section": "security",
+      "order": 40,
+      "description": "Release security expectations for controlled beta distribution.",
+      "public": true,
+      "badges": ["Security", "Operator"]
+    },
+    {
+      "title": "Tenant Isolation And RLS",
+      "slug": "security/tenant-isolation",
+      "source": "docs/rls-and-tenant-isolation.md",
+      "section": "security",
+      "order": 50,
+      "description": "Application authorization, tenant-scoped transactions, and Postgres row-level security.",
+      "public": true,
+      "badges": ["Security", "Advanced"]
+    },
+    {
+      "title": "DB Roles And RLS",
+      "slug": "security/db-roles-and-rls",
+      "source": "docs/db-roles-and-rls.md",
+      "section": "security",
+      "order": 60,
+      "description": "Database role separation and runtime/migration access expectations.",
+      "public": true,
+      "badges": ["Operator", "Security"]
+    },
+    {
+      "title": "Data Retention",
+      "slug": "security/data-retention",
+      "source": "docs/data-retention.md",
+      "section": "security",
+      "order": 70,
+      "description": "Dry-run-first retention model for check-run and check-result data.",
+      "public": true,
+      "badges": ["Operator"]
+    },
+    {
+      "title": "Rate Limiting",
+      "slug": "security/rate-limiting",
+      "source": "docs/rate-limiting.md",
+      "section": "security",
+      "order": 80,
+      "description": "Hosted and production API rate-limit requirements and privacy-safe keys.",
+      "public": true,
+      "badges": ["Security", "Operator"]
+    },
+    {
+      "title": "Security FAQ For Pilots",
+      "slug": "security/pilot-faq",
+      "source": "docs/security-faq-for-pilots.md",
+      "section": "security",
+      "order": 90,
+      "description": "Customer-facing security answers for pilot evaluations.",
+      "public": true,
+      "badges": ["Security", "Beta"]
+    },
+    {
+      "title": "Deployment And Operations",
+      "slug": "deployment",
+      "source": "docs/deployment/overview.md",
+      "section": "operations",
+      "order": 10,
+      "description": "Hosted beta deployment, service roles, environment, readiness, and incident basics.",
+      "public": true,
+      "badges": ["Operator"]
+    },
+    {
+      "title": "Hosted Beta Deployment",
+      "slug": "deployment/hosted-beta",
+      "source": "docs/hosted-beta-deployment.md",
+      "section": "operations",
+      "order": 20,
+      "description": "Operational deployment guide for the hosted beta stack.",
+      "public": true,
+      "badges": ["Operator", "Beta"]
+    },
+    {
+      "title": "Hosted Beta Smoke Test",
+      "slug": "deployment/hosted-beta-smoke",
+      "source": "docs/hosted-beta-smoke.md",
+      "section": "operations",
+      "order": 30,
+      "description": "Smoke test the hosted beta API, web dashboard, and upload path.",
+      "public": true,
+      "badges": ["Operator", "Beta"]
+    },
+    {
+      "title": "Docker Stack Smoke",
+      "slug": "deployment/docker-stack-smoke",
+      "source": "docs/docker-stack-smoke.md",
+      "section": "operations",
+      "order": 40,
+      "description": "Validate the Docker stack for local or hosted beta scenarios.",
+      "public": true,
+      "badges": ["Operator"]
+    },
+    {
+      "title": "Operations",
+      "slug": "deployment/operations",
+      "source": "docs/operations.md",
+      "section": "operations",
+      "order": 50,
+      "description": "Operational guidance for service health, deployment, and response.",
+      "public": true,
+      "badges": ["Operator"]
+    },
+    {
+      "title": "Alerts And Observability",
+      "slug": "deployment/observability",
+      "source": "docs/alerts-and-observability.md",
+      "section": "operations",
+      "order": 60,
+      "description": "Safe metrics, alerting, and observability posture.",
+      "public": true,
+      "badges": ["Operator"]
+    },
+    {
+      "title": "Migration Runbook",
+      "slug": "deployment/migration-runbook",
+      "source": "docs/migration-runbook.md",
+      "section": "operations",
+      "order": 70,
+      "description": "Database migration process and role expectations.",
+      "public": true,
+      "badges": ["Operator"]
+    },
+    {
+      "title": "Rollback Runbook",
+      "slug": "deployment/rollback-runbook",
+      "source": "docs/rollback-runbook.md",
+      "section": "operations",
+      "order": 80,
+      "description": "Rollback principles and response steps for hosted beta operations.",
+      "public": true,
+      "badges": ["Operator"]
+    },
+    {
+      "title": "Validation",
+      "slug": "deployment/validation",
+      "source": "docs/validation.md",
+      "section": "operations",
+      "order": 90,
+      "description": "Local and CI validation expectations for DevDoctor release work.",
+      "public": true,
+      "badges": ["Platform"]
+    },
+    {
+      "title": "CI Source Of Truth",
+      "slug": "deployment/ci-source-of-truth",
+      "source": "docs/ci-source-of-truth.md",
+      "section": "operations",
+      "order": 100,
+      "description": "Which validation lanes are local and which are CI-only.",
+      "public": true,
+      "badges": ["Platform"]
+    },
+    {
+      "title": "Postgres Integration Tests",
+      "slug": "deployment/postgres-integration-tests",
+      "source": "docs/postgres-integration-tests.md",
+      "section": "operations",
+      "order": 110,
+      "description": "Postgres-backed integration test setup and boundaries.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "API Overview",
+      "slug": "api",
+      "source": "docs/api/overview.md",
+      "section": "api",
+      "order": 10,
+      "description": "Beta API authentication, endpoint list, check-run upload, filters, errors, and OpenAPI link.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Beta API Contract",
+      "slug": "api/beta-contract",
+      "source": "docs/api.md",
+      "section": "api",
+      "order": 20,
+      "description": "Supported beta API contract and endpoint behavior.",
+      "public": true,
+      "badges": ["Advanced"]
+    },
+    {
+      "title": "TypeScript API Client",
+      "slug": "api/typescript-client",
+      "source": "docs/api-client.md",
+      "section": "api",
+      "order": 30,
+      "description": "TypeScript client package usage and examples.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Pilot Overview",
+      "slug": "pilot",
+      "source": "docs/pilot/overview.md",
+      "section": "pilot",
+      "order": 10,
+      "description": "Design partner pilot flow and customer-facing pilot materials.",
+      "public": true,
+      "badges": ["Beta"]
+    },
+    {
+      "title": "Design Partner Program",
+      "slug": "pilot/design-partner-program",
+      "source": "docs/design-partner-program.md",
+      "section": "pilot",
+      "order": 20,
+      "description": "Design partner program expectations and scope.",
+      "public": true,
+      "badges": ["Beta"]
+    },
+    {
+      "title": "Pilot Onboarding Checklist",
+      "slug": "pilot/onboarding-checklist",
+      "source": "docs/pilot-onboarding-checklist.md",
+      "section": "pilot",
+      "order": 30,
+      "description": "Checklist for bringing a pilot team onto DevDoctor.",
+      "public": true,
+      "badges": ["Beta", "Admin"]
+    },
+    {
+      "title": "Pilot Readiness Form",
+      "slug": "pilot/readiness-form",
+      "source": "docs/pilot-readiness-form.md",
+      "section": "pilot",
+      "order": 40,
+      "description": "Readiness questions for pilot setup and evaluation.",
+      "public": true,
+      "badges": ["Beta"]
+    },
+    {
+      "title": "Pilot Demo Checklist",
+      "slug": "pilot/demo-checklist",
+      "source": "docs/pilot-demo-checklist.md",
+      "section": "pilot",
+      "order": 50,
+      "description": "Demo checklist for local-first CLI and optional dashboard flows.",
+      "public": true,
+      "badges": ["Beta"]
+    },
+    {
+      "title": "Pilot Triage",
+      "slug": "pilot/triage",
+      "source": "docs/pilot-triage.md",
+      "section": "pilot",
+      "order": 60,
+      "description": "Pilot issue triage workflow and escalation guidance.",
+      "public": true,
+      "badges": ["Beta", "Operator"]
+    },
+    {
+      "title": "Pilot Reports",
+      "slug": "pilot/reports",
+      "source": "docs/pilot-reports/README.md",
+      "section": "pilot",
+      "order": 70,
+      "description": "Customer-safe pilot report templates and examples.",
+      "public": true,
+      "badges": ["Beta"]
+    },
+    {
+      "title": "Examples",
+      "slug": "examples",
+      "source": "docs/examples/overview.md",
+      "section": "reference",
+      "order": 10,
+      "description": "Example DevDoctor workflows and configuration patterns.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Troubleshooting",
+      "slug": "troubleshooting",
+      "source": "docs/troubleshooting/overview.md",
+      "section": "reference",
+      "order": 20,
+      "description": "Troubleshoot CLI, config, upload, dashboard, and deployment issues.",
+      "public": true,
+      "badges": ["Developer"]
+    },
+    {
+      "title": "Environment Variables",
+      "slug": "reference/environment-variables",
+      "source": "docs/reference/environment-variables.md",
+      "section": "reference",
+      "order": 30,
+      "description": "Supported environment variables for CLI, API, dashboard, worker, and deployment.",
+      "public": true,
+      "badges": ["Reference"]
+    },
+    {
+      "title": "Exit Codes",
+      "slug": "reference/exit-codes",
+      "source": "docs/reference/exit-codes.md",
+      "section": "reference",
+      "order": 40,
+      "description": "CLI exit code meanings for local use and automation.",
+      "public": true,
+      "badges": ["Reference"]
+    },
+    {
+      "title": "Supported Stacks",
+      "slug": "reference/supported-stacks",
+      "source": "docs/reference/supported-stacks.md",
+      "section": "reference",
+      "order": 50,
+      "description": "Supported providers, checks, and stack coverage.",
+      "public": true,
+      "badges": ["Reference"]
+    },
+    {
+      "title": "Known Limitations",
+      "slug": "reference/known-limitations",
+      "source": "docs/reference/known-limitations.md",
+      "section": "reference",
+      "order": 60,
+      "description": "Current controlled beta limits and non-goals.",
+      "public": true,
+      "badges": ["Beta"]
+    },
+    {
+      "title": "Glossary",
+      "slug": "reference/glossary",
+      "source": "docs/reference/glossary.md",
+      "section": "reference",
+      "order": 70,
+      "description": "Glossary of DevDoctor terms.",
+      "public": true,
+      "badges": ["Reference"]
+    },
+    {
+      "title": "Roadmap",
+      "slug": "reference/roadmap",
+      "source": "docs/reference/roadmap.md",
+      "section": "reference",
+      "order": 80,
+      "description": "Roadmap posture and intentionally deferred product areas.",
+      "public": true,
+      "badges": ["Beta"]
+    }
+  ]
+}

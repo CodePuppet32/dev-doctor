@@ -48,6 +48,10 @@ New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 Copy-Item -LiteralPath $BinaryPath -Destination (Join-Path $InstallDir "devdoctor.exe") -Force
 
 Write-Host "Installed devdoctor to $InstallDir\devdoctor.exe"
+if ($ArchivePath -and !$ChecksumFile) {
+  Write-Host "Checksum note: rerun with -ChecksumFile .\checksums.txt to verify archive integrity before install."
+}
+Write-Host "Signing note: this beta installer does not verify OS code signing; use checksums and GitHub artifact attestation when available."
 Write-Host "Add this directory to PATH if needed:"
 Write-Host "  $InstallDir"
 Write-Host "Verify with: devdoctor version; devdoctor --help"

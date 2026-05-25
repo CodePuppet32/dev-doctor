@@ -3,8 +3,9 @@
 ## Install And PATH
 
 Ask for OS/arch, archive name, checksum output, install directory, and
-`devdoctor version`. The installer prints PATH instructions but does not mutate
-profiles.
+`devdoctor version --json`. For paid pilots, also ask for the GitHub artifact
+attestation verification output when the archive came from the release-candidate
+workflow. The installer prints PATH instructions but does not mutate profiles.
 
 ## Auth And Tokens
 
@@ -37,3 +38,9 @@ and at least one sanitized run was uploaded for the selected project.
 
 Point pilots to `docs/privacy-for-developers.md` and the server rejection tests.
 Do not ask for raw command output, env files, DSNs, or tokens in support tickets.
+
+## Response Windows
+
+Use `docs/pilot-support-sla.md` for first-response windows, critical issue
+definition, privacy/security escalation, false positive handling, and
+offboarding/deletion support. Every paid pilot must have a named support owner.

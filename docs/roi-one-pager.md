@@ -18,6 +18,10 @@
 - Give platform teams project-level visibility without developer ranking or
   machine surveillance.
 
+Phase 10A does not claim public beta readiness. Paid design-partner ROI should
+be discussed only after hosted smoke, Docker smoke, release verification,
+retention/RLS proof, alert webhook proof, and support ownership are complete.
+
 ## Proof Points To Capture
 
 | Signal                     | How To Measure                                              |

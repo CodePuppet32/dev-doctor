@@ -56,6 +56,11 @@ POST /v1/orgs/{orgId}/slack/digest/send
 Send requires admin/owner access, is rate-limited, and writes
 `slack_digest.sent` audit logs without storing the webhook URL.
 
+Digest preview and send gather data through org-scoped store queries. A project
+ID from another org must not appear in the preview or send payload. Send
+failures increment safe aggregate metrics and, when operational alerts are
+enabled, emit a redacted `slack_digest_send_failure` alert.
+
 Local tests can use:
 
 ```bash

@@ -19,9 +19,9 @@ const plans = [
   },
   {
     name: "Pro",
-    price: "$99/team/month",
-    note: "Beta pricing for small teams",
-    cta: "Start team beta",
+    price: "Manual pilot",
+    note: "Design-partner pricing by agreement",
+    cta: "Join design partner beta",
     featured: true,
     features: [
       "Team dashboard",
@@ -34,13 +34,13 @@ const plans = [
   },
   {
     name: "Enterprise",
-    price: "Custom",
-    note: "For larger teams with security requirements",
+    price: "Not offered yet",
+    note: "Public enterprise motion is deferred",
     cta: "Book a demo",
     featured: false,
     features: [
-      "SSO/OIDC on the roadmap",
-      "Advanced retention options",
+      "SSO/SAML/SCIM deferred",
+      "Advanced retention options later",
       "Private deployment options later",
       "Policy controls",
       "Priority support",
@@ -89,8 +89,9 @@ export function PricingSection() {
           ))}
         </div>
         <p className="pricing-note">
-          Pricing is placeholder beta positioning and does not enable payment
-          flows in this build.
+          Pricing is placeholder beta positioning. Paid pilots require manual
+          contracting and the design-partner go/no-go gate; no payment flow is
+          wired into this build.
         </p>
       </div>
     </section>

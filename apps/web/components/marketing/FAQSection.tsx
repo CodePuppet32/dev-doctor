@@ -42,7 +42,7 @@ const faqs = [
   {
     question: "Is it production-ready?",
     answer:
-      "DevDoctor is positioned for controlled beta use. Enterprise auth, signing, and retention controls are roadmap areas.",
+      "DevDoctor is positioned for controlled beta use. Paid design partners require smoke, retention/RLS, alerting, and release verification proof; public self-serve is not launched.",
   },
 ];
 

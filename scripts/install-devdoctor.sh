@@ -67,6 +67,10 @@ cp "$BINARY_PATH" "$PREFIX/devdoctor"
 chmod 0755 "$PREFIX/devdoctor"
 
 echo "Installed devdoctor to $PREFIX/devdoctor"
+if [ -n "$ARCHIVE_PATH" ] && [ -z "$CHECKSUM_FILE" ]; then
+  echo "Checksum note: rerun with CHECKSUM_FILE=./checksums.txt to verify archive integrity before install."
+fi
+echo "Signing note: this beta installer does not verify OS code signing; use checksums and GitHub artifact attestation when available."
 echo "Verify with: devdoctor version && devdoctor --help"
 case ":$PATH:" in
   *":$PREFIX:"*) ;;
