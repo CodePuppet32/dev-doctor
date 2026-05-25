@@ -38,18 +38,18 @@
     "validate:ci": "pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm prettier:check && pnpm prisma:validate"
   },
   "dependencies": {
-    "@prisma/client": "6.19.0"
+    "@prisma/client": "7.8.0"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.1",
-    "@types/node": "24.10.1",
-    "eslint": "9.39.1",
-    "prettier": "3.6.2",
-    "prisma": "6.19.0",
-    "tsx": "4.20.6",
-    "turbo": "2.6.1",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.46.4",
-    "vitest": "4.0.8"
+    "@eslint/js": "10.0.1",
+    "@types/node": "25.9.1",
+    "eslint": "10.4.0",
+    "prettier": "3.8.3",
+    "prisma": "7.8.0",
+    "tsx": "4.22.3",
+    "turbo": "2.9.14",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.60.0",
+    "vitest": "4.1.7"
   }
 }
