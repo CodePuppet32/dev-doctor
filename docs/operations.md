@@ -5,6 +5,7 @@
 Required for Prisma/Postgres runtime:
 
 - `DATABASE_URL`
+- `DATABASE_URL_MIGRATE` for migrations and release steps
 - `TOKEN_HASH_SECRET` outside `NODE_ENV=test`
 
 Recommended for local beta:
@@ -18,12 +19,19 @@ Recommended for local beta:
 - `TOKEN_HASH_SECRET`
 - `DEVDOCTOR_CHECK_RUN_RETENTION_DAYS`
 - `DEVDOCTOR_RATE_LIMIT_BACKEND=redis`
+- `DEVDOCTOR_ALERTS_ENABLED`
+- `DEVDOCTOR_ALERT_WEBHOOK_URL`
+- `DEVDOCTOR_ALERTS_MIN_SEVERITY`
 - `DEVDOCTOR_SLACK_DELIVERY_ENABLED`
 - `DEVDOCTOR_SLACK_WEBHOOK_URL`
 
 `TOKEN_HASH_SECRET` is used to hash CLI sessions, device codes, and project tokens. Production and hosted beta must set a non-default value. Changing it invalidates existing CLI sessions, browser sessions, device codes, and project tokens.
 
 Use `DEVDOCTOR_STORE=memory` only for explicit local development outside production. `NODE_ENV=production`, `DEVDOCTOR_REQUIRE_PERSISTENCE=true`, and hosted beta mode require Postgres and refuse memory storage.
+
+Hosted and production API runtime must use a non-owner app DB role in
+`DATABASE_URL`. Migrations use `DATABASE_URL_MIGRATE`; see
+`docs/db-roles-and-rls.md`.
 
 ## Startup
 
@@ -32,10 +40,32 @@ The API logs service name, environment, auth mode, DB configuration, Redis confi
 ## Readiness
 
 - `GET /health` is a lightweight process check.
-- `GET /ready` verifies the active store. Prisma mode runs a simple DB query.
+- `GET /ready` verifies the active store. Prisma mode runs a simple DB query
+  and returns a coarse runtime DB role classification.
 - When persistence is required but unavailable, startup fails or `/ready` returns HTTP 503.
 
 Readiness output never includes secrets.
+
+## Metrics
+
+`GET /metrics` exposes aggregate Prometheus-style counters. In production or
+hosted beta, set `DEVDOCTOR_METRICS_TOKEN` and send
+`Authorization: Bearer <token>`. Metrics labels are route groups, status
+classes, result classes, and safe reason enums only. See
+`docs/alerts-and-observability.md`.
+
+## Alerts
+
+Operational alerts are disabled by default. For design-partner pilots, set
+`DEVDOCTOR_ALERTS_ENABLED=true`, `DEVDOCTOR_ALERT_WEBHOOK_URL`, and
+`DEVDOCTOR_ALERTS_MIN_SEVERITY=warning` or `critical`, then run:
+
+```bash
+pnpm alerts:test
+```
+
+Alert payloads are redacted and aggregate-only. They do not contain tokens,
+DSNs, env values, raw evidence, developer names, or machine identifiers.
 
 ## Rate Limits
 
@@ -68,10 +98,13 @@ Audit metadata avoids full tokens, raw evidence, env values, DSNs, and command o
 
 ## Retention
 
-`DEVDOCTOR_RETENTION_DAYS` defaults to `90`. `pnpm retention:dry-run` reports
-old check-run/check-result rows. `pnpm retention:execute` requires
+`DEVDOCTOR_CHECK_RUN_RETENTION_DAYS` defaults to `90`.
+`pnpm retention:dry-run` reports old check-run/check-result rows.
+`pnpm retention:execute` requires
 `--confirm=delete-old-check-runs`, deletes check-run data only, and audits
-started/completed events. Audit logs are retained by default. See
+started/completed events. Retention counts and deletes each org under
+`app.current_org_id`; all-org discovery uses an explicit service context. Audit
+logs are retained by default. See
 `docs/data-retention.md`.
 
 ## Slack Digest

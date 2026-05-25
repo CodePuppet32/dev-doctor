@@ -1,7 +1,8 @@
 # Commercial Beta Packaging
 
-DevDoctor Phase 8 is aimed at design partners and early paid pilots without
-adding billing code.
+DevDoctor Phase 10A is aimed at closing paid design-partner blockers without
+adding billing code. Discovery and controlled pilots can continue; paid pilots
+start only after the go/no-go gate is complete.
 
 ## Target Users
 
@@ -58,6 +59,21 @@ Pricing is intentionally not implemented. Use placeholder commercial language:
 
 ## Conversion Path
 
-Move from pilot to paid only after release artifact signing/provenance, stronger
-RLS/app-role enforcement, retention operations, and real pilot feedback have
-been incorporated.
+Move from controlled pilot to paid only after hosted smoke, Docker smoke,
+retention/RLS proof, production error sanitization, alert webhook proof,
+release artifact verification, and support SLA ownership are complete.
+
+## Phase 9 Update
+
+Manual design-partner operations are now documented in:
+
+- `docs/design-partner-program.md`
+- `docs/manual-invoicing-and-contracting.md`
+- `docs/security-faq-for-pilots.md`
+- `docs/pilot-triage.md`
+- `docs/pilot-reports/`
+
+Current paid-design-partner posture: no-go until Phase 10A proof is attached in
+`docs/design-partner-go-no-go.md`. Still not ready for public self-serve or
+broad paid launch because billing, SSO, public signing/package channels, real
+pilot evidence, and low-touch operations remain incomplete.

@@ -1,0 +1,33 @@
+name: Privacy concern
+description: Report a possible privacy or data minimization issue.
+labels: ["pilot", "privacy", "severity-high"]
+body:
+  - type: textarea
+    id: concern
+    attributes:
+      label: Concern
+      description: Describe the concern without pasting the sensitive value.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        [
+          "CLI output",
+          "upload payload",
+          "dashboard",
+          "Slack digest",
+          "GitHub Action",
+          "audit log",
+          "docs",
+        ]
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected handling
+    validations:
+      required: true

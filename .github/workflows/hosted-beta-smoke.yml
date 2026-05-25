@@ -1,0 +1,96 @@
+name: Hosted beta smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Hosted API base URL"
+        required: true
+        type: string
+      web_url:
+        description: "Hosted web base URL"
+        required: true
+        type: string
+      org_id:
+        description: "Pilot org ID"
+        required: true
+        type: string
+      project_id:
+        description: "Default project ID"
+        required: true
+        type: string
+      project_token_secret_name:
+        description: "GitHub secret containing the default project token"
+        required: true
+        default: "DEVDOCTOR_PROJECT_TOKEN"
+        type: string
+      admin_token_secret_name:
+        description: "Optional GitHub secret containing an admin/session token"
+        required: false
+        default: "DEVDOCTOR_ADMIN_TOKEN"
+        type: string
+      slack_test_webhook_secret_name:
+        description: "Optional secret proving Slack send targets a test webhook"
+        required: false
+        default: "DEVDOCTOR_SMOKE_SLACK_TEST_WEBHOOK_URL"
+        type: string
+      skip_slack_send:
+        description: "Skip Slack digest send even when a test webhook is configured"
+        required: false
+        default: "true"
+        type: choice
+        options: ["true", "false"]
+      dry_run:
+        description: "Validate workflow wiring without touching the hosted app"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Hosted beta smoke
+    runs-on: ubuntu-latest
+    environment: hosted-beta
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache-dependency-path: cli/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "9.15.4"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build CLI
+        run: pnpm cli:build
+
+      - name: Run hosted smoke
+        env:
+          DEVDOCTOR_API_URL: ${{ inputs.api_url }}
+          DEVDOCTOR_WEB_URL: ${{ inputs.web_url }}
+          DEVDOCTOR_ORG_ID: ${{ inputs.org_id }}
+          DEVDOCTOR_PROJECT_ID: ${{ inputs.project_id }}
+          DEVDOCTOR_NODE_PROJECT_ID: ${{ inputs.project_id }}
+          DEVDOCTOR_PYTHON_PROJECT_ID: ${{ inputs.project_id }}
+          DEVDOCTOR_PROJECT_TOKEN: ${{ secrets[inputs.project_token_secret_name] }}
+          DEVDOCTOR_NODE_PROJECT_TOKEN: ${{ secrets[inputs.project_token_secret_name] }}
+          DEVDOCTOR_PYTHON_PROJECT_TOKEN: ${{ secrets[inputs.project_token_secret_name] }}
+          DEVDOCTOR_ADMIN_TOKEN: ${{ secrets[inputs.admin_token_secret_name] }}
+          DEVDOCTOR_SMOKE_SLACK_TEST_WEBHOOK_URL: ${{ secrets[inputs.slack_test_webhook_secret_name] }}
+          DEVDOCTOR_SMOKE_SKIP_SLACK_SEND: ${{ inputs.skip_slack_send == 'true' && '1' || '0' }}
+          DEVDOCTOR_SMOKE_SEND_SLACK: ${{ inputs.skip_slack_send == 'false' && '1' || '0' }}
+          DEVDOCTOR_SMOKE_DRY_RUN: ${{ inputs.dry_run == 'true' && '1' || '0' }}
+        run: bash scripts/smoke-hosted-beta.sh

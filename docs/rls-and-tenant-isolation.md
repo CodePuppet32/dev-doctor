@@ -29,11 +29,17 @@ inside a transaction for non-owner roles.
 
 ## Current Production Posture
 
-The existing Prisma application role remains the table owner in the local and CI
-setup, so PostgreSQL owner bypass still applies. Phase 8 therefore proves the
-policies with a non-owner test role but does not claim that owner-bypass is
-removed. Hosted deployments that want RLS enforcement should introduce a
-non-owner app role after the auth and service-job paths are reviewed.
+Phase 9 adds runtime support for hosted non-owner app roles:
+
+- `DATABASE_URL` is the app role.
+- `DATABASE_URL_MIGRATE` is the migration/admin role.
+- production/hosted startup rejects detectable owner/admin app URLs.
+- Prisma tenant operations set `app.current_org_id` in transactions.
+- auth lookups that cannot know the tenant yet use explicit service context.
+
+Local and CI owner URLs can still exist for migration and test setup. Actual
+hosted RLS confidence requires running the deployed API with the non-owner app
+role and preserving application-layer authorization.
 
 ## Non-Owner Test Coverage
 
@@ -46,11 +52,9 @@ table privileges, sets `app.current_org_id`, and verifies:
 - mismatched `org_id` inserts fail
 - updates against another org project token affect zero rows
 
-## Phase 9 Hardening
+## Remaining Hardening
 
-- Use a non-owner application DB role in hosted beta.
-- Wrap Prisma request handling in an explicit tenant-context transaction helper.
-- Split auth lookup/service jobs that legitimately need cross-tenant access into
-  audited service-context paths.
-- Consider `FORCE ROW LEVEL SECURITY` only after the app role migration is
-  complete and auth bootstrap flows are proven.
+- Run hosted smoke against the real hosted non-owner app role.
+- Wire production alerts for RLS/auth failures and cross-tenant guard failures.
+- Consider `FORCE ROW LEVEL SECURITY` only after all migration/admin paths are
+  isolated from app runtime.

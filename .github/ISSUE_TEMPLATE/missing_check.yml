@@ -1,0 +1,33 @@
+name: Missing check
+description: Request a setup-health check that would have helped the pilot.
+labels: ["pilot", "missing-check"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Scenario
+      description: Describe the setup issue without secrets or private repo details.
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider area
+      options:
+        [
+          "provider-node",
+          "provider-python",
+          "provider-docker",
+          "env",
+          "git",
+          "other",
+        ]
+    validations:
+      required: true
+  - type: textarea
+    id: signal
+    attributes:
+      label: Safe signal
+      description: What metadata could detect this without raw logs or secret values?
+    validations:
+      required: true

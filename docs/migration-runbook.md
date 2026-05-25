@@ -4,16 +4,17 @@ This runbook covers Prisma migrations for the controlled hosted beta.
 
 ## Preflight
 
-1. Confirm the target `DATABASE_URL`.
-2. Take a database backup or snapshot.
-3. Confirm the application image and migration commit match.
-4. Run `pnpm exec prisma validate --schema prisma/schema.prisma`.
-5. Review pending migrations under `prisma/migrations/`.
+1. Confirm the target `DATABASE_URL_MIGRATE`.
+2. Confirm `DATABASE_URL` is a separate non-owner app role.
+3. Take a database backup or snapshot.
+4. Confirm the application image and migration commit match.
+5. Run `pnpm exec prisma validate --schema prisma/schema.prisma`.
+6. Review pending migrations under `prisma/migrations/`.
 
 ## Deploy
 
 ```bash
-DATABASE_URL=postgresql://... pnpm exec prisma migrate deploy --schema prisma/schema.prisma
+DATABASE_URL="$DATABASE_URL_MIGRATE" pnpm exec prisma migrate deploy --schema prisma/schema.prisma
 ```
 
 Run migrations before shifting traffic to new API/web/worker images.
@@ -21,13 +22,14 @@ Run migrations before shifting traffic to new API/web/worker images.
 ## Verify
 
 ```bash
-DATABASE_URL=postgresql://... pnpm exec prisma validate --schema prisma/schema.prisma
-DATABASE_URL=postgresql://... pnpm exec prisma migrate status --schema prisma/schema.prisma
+DATABASE_URL="$DATABASE_URL_MIGRATE" pnpm exec prisma validate --schema prisma/schema.prisma
+DATABASE_URL="$DATABASE_URL_MIGRATE" pnpm exec prisma migrate status --schema prisma/schema.prisma
 ```
 
 Then verify:
 
 - API `/ready` returns HTTP 200.
+- API starts with non-owner `DATABASE_URL`.
 - Beta login still creates a session.
 - Project token list/create/revoke works through the dashboard proxy.
 - A check-run upload succeeds with a scoped project token.

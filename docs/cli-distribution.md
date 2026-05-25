@@ -29,6 +29,12 @@ run `devdoctor --help`, `devdoctor version`, `devdoctor --version`,
 `devdoctor init --stack python`, `devdoctor ci validate --json`, and
 `devdoctor check --json --no-upload`.
 
+The release-candidate workflow also creates GitHub artifact attestations from
+`dist/checksums.txt` on manual and tag-triggered runs.
+
+Before a paid design-partner pilot, complete
+`docs/release-candidate-checklist.md` for the exact build.
+
 ## Verify Checksums
 
 macOS/Linux:
@@ -45,6 +51,20 @@ Get-FileHash -Algorithm SHA256 .\dist\devdoctor_0.1.0_Windows_x86_64.zip
 ```
 
 Compare the displayed hash to the matching line in `checksums.txt`.
+
+## Verify GitHub Artifact Attestation
+
+For archives produced by the release-candidate workflow:
+
+```bash
+gh attestation verify ./devdoctor_0.1.0_Linux_x86_64.tar.gz -R OWNER/REPO
+```
+
+Attestation verification requires GitHub CLI network access. Local dry-run
+artifacts are checksummed only.
+
+If attestation verification is unavailable for the pilot archive, record that as
+a release-trust limitation and do not present the archive as signed.
 
 ## Install From GitHub Release Archive
 
@@ -147,6 +167,6 @@ longer need CLI login or project links.
 
 ## Signing And Provenance Roadmap
 
-Checksums are the beta integrity mechanism. Code signing and provenance
-attestations are not implemented yet; do not present beta artifacts as signed.
-Homebrew/Scoop packaging and an npm wrapper are also deferred.
+Checksums remain required. GitHub artifact attestations are enabled for
+release-candidate workflow artifacts; OS-native code signing, Homebrew/Scoop
+packaging, and an npm wrapper remain deferred.

@@ -1,8 +1,15 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { PrismaClient } from "@prisma/client";
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { createApp } from "../../src/app.js";
 import { createPrismaStore } from "../../src/lib/store.js";
 
+const execFileAsync = promisify(execFile);
+const retentionScriptPath = fileURLToPath(
+  new URL("../../../../scripts/retention-dry-run.mjs", import.meta.url),
+);
 const runPostgres =
   process.env.RUN_POSTGRES_TESTS === "1" && process.env.DATABASE_URL;
 const describePostgres = runPostgres ? describe : describe.skip;
@@ -12,6 +19,12 @@ type IntegrationPayload = Record<string, unknown> & {
     Record<string, unknown> & { evidence: Array<Record<string, unknown>> }
   >;
 };
+
+interface RetentionScriptSummary {
+  mode: string;
+  wouldDelete?: { checkRuns: number; checkResults: number };
+  deleted?: { checkRuns: number; checkResults: number };
+}
 
 function payload(runId: string): IntegrationPayload {
   return {
@@ -462,6 +475,234 @@ describePostgres("postgres integration lane", () => {
       await dropTenantTestRole(prisma, roleName);
     }
   });
+
+  it("runs hosted-like app traffic through a non-owner role with tenant context", async () => {
+    const createdOrgIds: string[] = [];
+    const roleName = `devdoctor_app_${crypto.randomUUID().replace(/-/g, "")}`;
+    const rolePassword = `app_${crypto.randomUUID().replace(/-/g, "")}`;
+    let tenant: PrismaClient | null = null;
+    let tenantApp: Awaited<ReturnType<typeof createApp>> | null = null;
+
+    try {
+      const ownOrg = await app.inject({
+        method: "POST",
+        url: "/v1/orgs",
+        payload: {
+          name: "Hosted Runtime Own",
+          slug: `hosted-own-${crypto.randomUUID()}`,
+        },
+      });
+      const ownOrgId = ownOrg.json<{ organization: { id: string } }>()
+        .organization.id;
+      createdOrgIds.push(ownOrgId);
+      const ownProject = await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${ownOrgId}/projects`,
+        payload: { name: "Hosted Runtime Project", slug: "hosted-runtime" },
+      });
+      const ownProjectId = ownProject.json<{ project: { id: string } }>()
+        .project.id;
+      const ownToken = await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/tokens`,
+        payload: {
+          name: "hosted app token",
+          scopes: ["check_run:write", "project:read", "project:health:read"],
+        },
+      });
+      const projectToken = ownToken.json<{ token: { token: string } }>().token
+        .token;
+
+      const otherOrg = await app.inject({
+        method: "POST",
+        url: "/v1/orgs",
+        payload: {
+          name: "Hosted Runtime Other",
+          slug: `hosted-other-${crypto.randomUUID()}`,
+        },
+      });
+      const otherOrgId = otherOrg.json<{ organization: { id: string } }>()
+        .organization.id;
+      createdOrgIds.push(otherOrgId);
+
+      await createTenantTestRole(prisma, roleName, rolePassword);
+      tenant = new PrismaClient({
+        datasources: {
+          db: { url: databaseUrlForRole(roleName, rolePassword) },
+        },
+      });
+      tenantApp = await createApp({ store: createPrismaStore(tenant) });
+
+      const upload = await tenantApp.inject({
+        method: "POST",
+        url: `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/check-runs`,
+        headers: { authorization: `Bearer ${projectToken}` },
+        payload: payload("hosted-runtime-run"),
+      });
+      expect(upload.statusCode).toBe(202);
+
+      for (const url of [
+        `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/health`,
+        `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/top-failures`,
+        `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/stack`,
+        `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/check-runs/hosted-runtime-run`,
+      ]) {
+        const response = await tenantApp.inject({
+          method: "GET",
+          url,
+          headers: { authorization: `Bearer ${projectToken}` },
+        });
+        expect(response.statusCode).toBe(200);
+        expect(JSON.stringify(response.json())).not.toContain(otherOrgId);
+      }
+
+      const auditLogs = await tenantApp.inject({
+        method: "GET",
+        url: `/v1/orgs/${ownOrgId}/audit-logs`,
+        headers: { authorization: `Bearer ${projectToken}` },
+      });
+      expect(auditLogs.statusCode).toBe(403);
+
+      await tenant.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_org_id', ${ownOrgId}, true)`;
+        const rawOtherRows = await tx.$queryRaw<Array<{ org_id: string }>>`
+          SELECT org_id::text FROM projects WHERE org_id = ${otherOrgId}::uuid
+        `;
+        expect(rawOtherRows).toHaveLength(0);
+      });
+    } finally {
+      await tenantApp?.close();
+      tenant = null;
+      if (createdOrgIds.length > 0) {
+        await prisma.organization.deleteMany({
+          where: { org_id: { in: createdOrgIds } },
+        });
+      }
+      await dropTenantTestRole(prisma, roleName);
+    }
+  });
+
+  it("runs retention dry-run and execute through org-scoped RLS context", async () => {
+    const createdOrgIds: string[] = [];
+    const roleName = `devdoctor_retention_${crypto.randomUUID().replace(/-/g, "")}`;
+    const rolePassword = `retention_${crypto.randomUUID().replace(/-/g, "")}`;
+
+    try {
+      const ownOrg = await app.inject({
+        method: "POST",
+        url: "/v1/orgs",
+        payload: {
+          name: "Retention Own",
+          slug: `retention-own-${crypto.randomUUID()}`,
+        },
+      });
+      const ownOrgId = ownOrg.json<{ organization: { id: string } }>()
+        .organization.id;
+      createdOrgIds.push(ownOrgId);
+      const ownProject = await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${ownOrgId}/projects`,
+        payload: { name: "Retention Own Project", slug: "retention-own" },
+      });
+      const ownProjectId = ownProject.json<{ project: { id: string } }>()
+        .project.id;
+      await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${ownOrgId}/projects/${ownProjectId}/check-runs`,
+        payload: payload("retention-own-run"),
+      });
+
+      const otherOrg = await app.inject({
+        method: "POST",
+        url: "/v1/orgs",
+        payload: {
+          name: "Retention Other",
+          slug: `retention-other-${crypto.randomUUID()}`,
+        },
+      });
+      const otherOrgId = otherOrg.json<{ organization: { id: string } }>()
+        .organization.id;
+      createdOrgIds.push(otherOrgId);
+      const otherProject = await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${otherOrgId}/projects`,
+        payload: { name: "Retention Other Project", slug: "retention-other" },
+      });
+      const otherProjectId = otherProject.json<{ project: { id: string } }>()
+        .project.id;
+      await app.inject({
+        method: "POST",
+        url: `/v1/orgs/${otherOrgId}/projects/${otherProjectId}/check-runs`,
+        payload: payload("retention-other-run"),
+      });
+
+      const oldDate = new Date("2025-01-01T00:00:00.000Z");
+      for (const runId of ["retention-own-run", "retention-other-run"]) {
+        const run = await prisma.checkRun.findFirstOrThrow({
+          where: { run_id: runId },
+        });
+        await prisma.checkRun.update({
+          where: { id: run.id },
+          data: { created_at: oldDate, received_at: oldDate },
+        });
+        await prisma.checkResult.updateMany({
+          where: { check_run_id: run.id },
+          data: { created_at: oldDate },
+        });
+      }
+
+      await createTenantTestRole(prisma, roleName, rolePassword);
+      const retentionEnv = {
+        DATABASE_URL: databaseUrlForRole(roleName, rolePassword),
+        DEVDOCTOR_CHECK_RUN_RETENTION_DAYS: "1",
+      };
+
+      const dryRun = await runRetentionScript(
+        [`--org-id=${ownOrgId}`],
+        retentionEnv,
+      );
+      expect(dryRun.mode).toBe("dry-run");
+      expect(dryRun.wouldDelete).toEqual({
+        checkRuns: 1,
+        checkResults: 2,
+      });
+
+      const execute = await runRetentionScript(
+        [
+          "--execute",
+          "--confirm=delete-old-check-runs",
+          `--org-id=${ownOrgId}`,
+        ],
+        retentionEnv,
+      );
+      expect(execute.deleted).toEqual({ checkRuns: 1, checkResults: 2 });
+      await expect(
+        prisma.checkRun.count({
+          where: { org_id: ownOrgId, run_id: "retention-own-run" },
+        }),
+      ).resolves.toBe(0);
+      await expect(
+        prisma.checkRun.count({
+          where: { org_id: otherOrgId, run_id: "retention-other-run" },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            org_id: ownOrgId,
+            action: "retention.execute.completed",
+          },
+        }),
+      ).resolves.toBeGreaterThan(0);
+    } finally {
+      if (createdOrgIds.length > 0) {
+        await prisma.organization.deleteMany({
+          where: { org_id: { in: createdOrgIds } },
+        });
+      }
+      await dropTenantTestRole(prisma, roleName);
+    }
+  });
 });
 
 async function createTenantTestRole(
@@ -497,4 +738,22 @@ function databaseUrlForRole(roleName: string, password: string): string {
 
 function quoteIdent(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
+}
+
+async function runRetentionScript(
+  args: string[],
+  env: Record<string, string>,
+): Promise<RetentionScriptSummary> {
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    [retentionScriptPath, ...args],
+    {
+      env: {
+        ...process.env,
+        ...env,
+      },
+      timeout: 60_000,
+    },
+  );
+  return JSON.parse(stdout) as RetentionScriptSummary;
 }

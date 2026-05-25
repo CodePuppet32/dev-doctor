@@ -262,3 +262,24 @@ Status date: 2026-05-24.
 Recommendation: broader-beta ready for design partners with written limits. Not
 ready for public/paid launch until signing/provenance, non-owner hosted DB role,
 operational monitoring, and real pilot feedback are complete.
+
+## Phase 9 Pilot-Proof Addendum
+
+Status date: 2026-05-24.
+
+| Gate                     | Phase 9 Status      | Evidence                                                                                                                                                 |
+| ------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosted non-owner DB role | ready to verify     | Runtime guard rejects detectable owner/admin or migration URLs; Prisma store sets tenant context; docs cover `DATABASE_URL_MIGRATE` and app role grants. |
+| RLS runtime proof        | partial             | Postgres integration now covers hosted-like app traffic through a non-owner role. Actual hosted DB role still needs environment proof.                   |
+| Hosted beta smoke        | ready to run        | `scripts/smoke-hosted-beta.sh` and `hosted-beta-smoke.yml` exist and avoid printing tokens.                                                              |
+| Release provenance       | partial-go          | GitHub artifact attestations are generated for release-candidate workflow artifacts; local dry-run artifacts remain checksummed only.                    |
+| Operational metrics      | go for beta         | `/metrics` exposes safe aggregate counters; hosted mode requires a metrics token.                                                                        |
+| Pilot reports            | go                  | Templates, examples, and generator exist under `docs/pilot-reports/`.                                                                                    |
+| Pilot triage             | go                  | Issue templates and `docs/pilot-triage.md` exist.                                                                                                        |
+| Design partner ops       | go for manual pilot | Design-partner, invoicing, and security FAQ docs exist; no billing code was added.                                                                       |
+| Docker runtime smoke     | ready to run        | `docker-compose.beta-smoke.yml` and `scripts/docker-stack-smoke.sh` exist.                                                                               |
+| OpenAPI/API client       | go for beta         | API client methods align with documented beta endpoints and tests exclude deferred surfaces.                                                             |
+
+Step-back recommendation: ready to invite real design partners only after the
+hosted smoke and Docker stack smoke have been run successfully in the target
+environment. Not ready for public self-serve launch.

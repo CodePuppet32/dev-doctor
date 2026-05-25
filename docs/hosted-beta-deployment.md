@@ -17,7 +17,8 @@ web, worker, and optional webhook services backed by managed Postgres and Redis.
 API:
 
 - `NODE_ENV=production`
-- `DATABASE_URL`
+- `DATABASE_URL` for the non-owner app runtime role
+- `DATABASE_URL_MIGRATE` for migration/admin release steps
 - `TOKEN_HASH_SECRET`
 - `DEVDOCTOR_AUTH_MODE=disabled`
 - `DEVDOCTOR_API_URL`
@@ -29,6 +30,9 @@ API:
 - `DEVDOCTOR_RATE_LIMIT_BACKEND=redis` when forcing Redis limiter selection
 - `DEVDOCTOR_SLACK_DELIVERY_ENABLED=true` only after an org explicitly opts in
 - `DEVDOCTOR_SLACK_WEBHOOK_URL` only for opted-in Slack incoming webhook delivery
+- `DEVDOCTOR_METRICS_TOKEN` for hosted `/metrics`
+- `DEVDOCTOR_ALERTS_ENABLED=true` and `DEVDOCTOR_ALERT_WEBHOOK_URL` for pilot operations alerts
+- `DEVDOCTOR_ALERTS_MIN_SEVERITY=warning` or `critical`
 
 Web:
 
@@ -55,9 +59,17 @@ Production API startup fails without `DATABASE_URL`, without a non-default
 `TOKEN_HASH_SECRET`, or with `DEVDOCTOR_STORE=memory`. `/ready` returns HTTP 503
 if the configured store cannot answer a simple readiness query.
 
+Hosted/production API startup also rejects detectable owner/admin runtime DB
+URLs. `DATABASE_URL` must use the non-owner app role and must not match
+`DATABASE_URL_MIGRATE`. See `docs/db-roles-and-rls.md`.
+
 Production and hosted beta also fail closed without Redis-backed rate limiting
 unless `DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT=1` is set for a documented isolated
 exception.
+
+Unhandled production API errors return stable safe envelopes with request IDs.
+They do not expose stack traces, Prisma internals, validation payloads, tokens,
+DSNs, env values, or raw evidence. See `docs/api/errors.md`.
 
 ## Deployment Steps
 
@@ -66,13 +78,14 @@ Generic hosted platform:
 1. Create Postgres and Redis.
 2. Set required API, web, worker, and webhook env vars.
 3. Build images from the service Dockerfiles.
-4. Run `pnpm exec prisma migrate deploy --schema prisma/schema.prisma` as a release step.
+4. Run `DATABASE_URL="$DATABASE_URL_MIGRATE" pnpm exec prisma migrate deploy --schema prisma/schema.prisma` as a release step.
 5. Seed only controlled beta org/project/invite data needed for pilots.
 6. Start API and wait for `/health` and `/ready`.
 7. Start web and verify `/login`.
 8. Start worker if queues are part of the beta.
 9. Start webhook only when a real secret is configured.
-10. Run `scripts/smoke-beta.sh` against the environment or the documented local equivalent.
+10. Run `scripts/smoke-hosted-beta.sh` against the environment.
+11. Run `pnpm alerts:test` against the configured alert webhook.
 
 Preflight before the release step:
 
@@ -80,15 +93,16 @@ Preflight before the release step:
 NODE_ENV=production DEVDOCTOR_HOSTED_BETA=true pnpm deployment:preflight
 ```
 
-The preflight checks required env vars, URL shape, production auth mode, token
-hash secret posture, Redis rate-limit posture, Slack delivery posture, webhook secret posture, and prints
-the migration/readiness commands that should be part of the release checklist.
+The preflight checks required env vars, DB role separation, URL shape,
+production auth mode, token hash secret posture, Redis rate-limit posture,
+Slack delivery posture, alert webhook posture, webhook secret posture, and prints the
+migration/readiness commands that should be part of the release checklist.
 
 Docker Compose-style:
 
 1. Start Postgres and Redis.
-2. Run migrations.
-3. Start API with production env and the same `TOKEN_HASH_SECRET` used to seed tokens.
+2. Run migrations with `DATABASE_URL_MIGRATE`.
+3. Grant app-role table access and start API with non-owner `DATABASE_URL`.
 4. Start web with `DEVDOCTOR_API_URL` pointing at the API service.
 5. Start worker and webhook as separate services when enabled.
 
@@ -101,6 +115,8 @@ edge proxy.
 ## Health, Logs, And Audit
 
 - API: `/health`, `/ready`.
+- API metrics: `/metrics` with `DEVDOCTOR_METRICS_TOKEN`.
+- API alerts: configured webhook plus `pnpm alerts:test` proof.
 - Webhook: `/health`.
 - Worker: startup logs for queue and Redis state.
 - Audit logs: beta login success/failure, token create/revoke/auth failure,

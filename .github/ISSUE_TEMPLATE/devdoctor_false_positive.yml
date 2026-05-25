@@ -1,0 +1,31 @@
+name: DevDoctor false positive
+description: Report a setup-health finding that appears incorrect.
+labels: ["pilot", "false-positive"]
+body:
+  - type: textarea
+    id: finding
+    attributes:
+      label: Finding
+      description: Paste the check ID, status, and sanitized message only.
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      options: ["provider-node", "provider-python", "provider-docker", "other"]
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy check
+      description: Confirm no secrets, env values, DSNs, tokens, raw output, developer names, or machine IDs are included.
+    validations:
+      required: true

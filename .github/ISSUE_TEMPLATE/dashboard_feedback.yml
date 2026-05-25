@@ -1,0 +1,22 @@
+name: Dashboard feedback
+description: Share pilot feedback about setup-health dashboard usefulness.
+labels: ["pilot", "dashboard"]
+body:
+  - type: textarea
+    id: useful
+    attributes:
+      label: What was useful?
+    validations:
+      required: true
+  - type: textarea
+    id: confusing
+    attributes:
+      label: What was confusing?
+    validations:
+      required: true
+  - type: textarea
+    id: action
+    attributes:
+      label: What decision or action should the dashboard support?
+    validations:
+      required: true

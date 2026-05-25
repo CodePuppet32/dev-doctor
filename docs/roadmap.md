@@ -59,3 +59,32 @@ Remaining for Phase 9:
   failures.
 - Keep enterprise SSO, billing, remote execution, auto-fix PRs, marketplace, and
   developer surveillance out of scope unless separately approved.
+
+## Phase 9: Real Pilot Proof
+
+Status: implemented for pilot proving; hosted execution still needs an actual
+environment run.
+
+Completed in this pass:
+
+- Hosted/prod runtime DB URL guard for detectable owner/admin roles and matching
+  migration URLs.
+- Prisma tenant context transactions for org-scoped runtime operations.
+- Hosted beta smoke script and manual GitHub Actions workflow.
+- GitHub artifact attestations for release-candidate workflow artifacts.
+- Safe aggregate API metrics endpoint and alerting runbook.
+- Pilot report templates, anonymized examples, and report generator.
+- Pilot issue templates and triage process.
+- Design partner, manual invoicing, and pilot security FAQ docs.
+- Docker stack smoke compose/script for API, web, worker, webhook, Postgres, and
+  Redis with non-owner app DB role.
+- API client coverage for supported beta endpoints plus OpenAPI alignment tests.
+
+Remaining after Phase 9:
+
+- Run the hosted smoke against the real hosted beta environment.
+- Run the Docker stack smoke on a machine with Docker available.
+- Incorporate real pilot repo findings into provider behavior and docs.
+- Decide whether GitHub attestations plus checksums are enough, or add
+  OS/package-manager signing.
+- Add production dashboards/alerts in the actual hosting platform.

@@ -11,6 +11,8 @@ import {
   requireAuthenticated,
 } from "../../lib/authz.js";
 import { enforceRateLimit } from "../../lib/rate-limit.js";
+import { incrementMetric } from "../../lib/metrics.js";
+import { sendOperationalAlert } from "../../lib/alerts.js";
 
 export async function registerSlackRoutes(
   app: FastifyInstance,
@@ -27,6 +29,9 @@ export async function registerSlackRoutes(
       }
       const digest = await buildSlackDigest(store, request.params.orgId);
       if (!digest) {
+        incrementMetric("devdoctor_slack_digest_preview_total", {
+          result: "org_not_found",
+        });
         return reply.status(404).send(
           toErrorResponse({
             code: "ORG_NOT_FOUND",
@@ -35,6 +40,9 @@ export async function registerSlackRoutes(
           }),
         );
       }
+      incrementMetric("devdoctor_slack_digest_preview_total", {
+        result: "success",
+      });
       return {
         digest,
         delivery: publicSlackDeliveryState(slackDeliveryState()),
@@ -63,6 +71,10 @@ export async function registerSlackRoutes(
       }
       const delivery = slackDeliveryState();
       if (!delivery.enabled) {
+        incrementMetric("devdoctor_slack_digest_send_total", {
+          result: "disabled",
+          mode: "disabled",
+        });
         return reply.status(409).send(
           toErrorResponse({
             code: "SLACK_DELIVERY_DISABLED",
@@ -74,6 +86,10 @@ export async function registerSlackRoutes(
       }
       const digest = await buildSlackDigest(store, request.params.orgId);
       if (!digest) {
+        incrementMetric("devdoctor_slack_digest_send_total", {
+          result: "org_not_found",
+          mode: delivery.mode,
+        });
         return reply.status(404).send(
           toErrorResponse({
             code: "ORG_NOT_FOUND",
@@ -83,7 +99,30 @@ export async function registerSlackRoutes(
         );
       }
 
-      const sendResult = await sendSlackDigest(digest, delivery);
+      let sendResult: { mode: "mock" | "webhook"; status: number };
+      try {
+        sendResult = await sendSlackDigest(digest, delivery);
+      } catch (error) {
+        incrementMetric("devdoctor_slack_digest_send_total", {
+          result: "failure",
+          mode: delivery.mode,
+        });
+        await sendOperationalAlert({
+          event: "slack_digest_send_failure",
+          severity: "warning",
+          source: "api.slack_digest",
+          message: "Slack digest delivery failed.",
+          metadata: {
+            mode: delivery.mode,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        });
+        throw error;
+      }
+      incrementMetric("devdoctor_slack_digest_send_total", {
+        result: "success",
+        mode: sendResult.mode,
+      });
       await store.createAuditLog({
         orgId: request.params.orgId,
         actorUserId:

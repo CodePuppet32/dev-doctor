@@ -1,0 +1,30 @@
+name: Install or auth issue
+description: Report CLI install, login, token, or upload authorization problems.
+labels: ["pilot", "install", "auth"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: ["install", "login", "project token", "upload", "GitHub Action"]
+    validations:
+      required: true
+  - type: textarea
+    id: symptom
+    attributes:
+      label: Symptom
+      description: Include sanitized error codes and HTTP status only.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: "Windows 11, macOS 15, Ubuntu 24.04"
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy check
+      description: Do not include tokens, invite codes, env values, DSNs, or raw command output.
+    validations:
+      required: true

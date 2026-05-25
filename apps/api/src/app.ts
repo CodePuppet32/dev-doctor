@@ -7,10 +7,24 @@ import { registerConfigValidationRoutes } from "./modules/config-validation/rout
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerSlackRoutes } from "./modules/slack/routes.js";
 import { createDefaultStore, type CheckRunStore } from "./lib/store.js";
-import { toErrorResponse } from "./lib/errors.js";
+import { toSafeErrorResponse } from "./lib/errors.js";
 import { assertProductionAuthSafety, assertProductionEnv } from "./lib/ops.js";
 import { betaOpenApiContract } from "./lib/openapi.js";
 import { closeRateLimiter } from "./lib/rate-limit.js";
+import { sendOperationalAlert } from "./lib/alerts.js";
+import {
+  incrementMetric,
+  isMetricsRequestAllowed,
+  observeRequestMetric,
+  renderPrometheusMetrics,
+  routeGroupFromUrl,
+} from "./lib/metrics.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    metricsStartedAt?: number;
+  }
+}
 
 export async function createApp(
   options: { store?: CheckRunStore; authMode?: AuthMode } = {},
@@ -25,18 +39,22 @@ export async function createApp(
   const store = options.store ?? createDefaultStore();
 
   app.setErrorHandler((error, request, reply) => {
-    const statusCode = "statusCode" in error ? Number(error.statusCode) : 500;
-    void reply.status(statusCode >= 400 ? statusCode : 500).send(
-      toErrorResponse({
-        code: statusCode === 400 ? "BAD_REQUEST" : "INTERNAL_ERROR",
-        message: error.message,
-        requestId: request.id,
-      }),
-    );
+    const safe = toSafeErrorResponse(error, request.id);
+    void reply.status(safe.statusCode).send(safe.body);
   });
 
   app.addHook("onRequest", async (request, reply) => {
+    request.metricsStartedAt = performance.now();
     void reply.header("x-request-id", request.id);
+  });
+
+  app.addHook("onResponse", async (request, reply) => {
+    observeRequestMetric({
+      routeGroup: routeGroupFromUrl(request.url),
+      method: request.method,
+      statusCode: reply.statusCode,
+      durationMs: performance.now() - (request.metricsStartedAt ?? 0),
+    });
   });
 
   await authContextPlugin(app, { store, authMode: options.authMode });
@@ -49,14 +67,42 @@ export async function createApp(
         dependencies: await store.readiness?.(),
       };
     } catch (error) {
+      incrementMetric("devdoctor_database_readiness_failures_total");
+      await sendOperationalAlert({
+        event: "db_readiness_failure",
+        severity: "critical",
+        source: "api.ready",
+        message: "Database readiness failed.",
+        metadata: {
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
       return reply.status(503).send({
         ok: false,
         dependencies: { persistence: "unavailable" },
-        error: error instanceof Error ? error.message : "readiness failed",
+        error: "Service is not ready.",
       });
     }
   });
   app.get("/openapi.json", async () => betaOpenApiContract);
+  app.get("/metrics", async (request, reply) => {
+    if (
+      !isMetricsRequestAllowed({
+        authorization: request.headers.authorization,
+        nodeEnv: process.env.NODE_ENV,
+        hostedBeta: process.env.DEVDOCTOR_HOSTED_BETA,
+        token: process.env.DEVDOCTOR_METRICS_TOKEN,
+        allowUnauthenticated:
+          process.env.DEVDOCTOR_METRICS_ALLOW_UNAUTHENTICATED,
+      })
+    ) {
+      incrementMetric("devdoctor_metrics_access_denied_total");
+      return reply.status(404).send({ error: "not found" });
+    }
+    return reply
+      .type("text/plain; version=0.0.4; charset=utf-8")
+      .send(renderPrometheusMetrics());
+  });
 
   await registerAuthRoutes(app, store);
   await registerOrgRoutes(app, store);

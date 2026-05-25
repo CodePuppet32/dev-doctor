@@ -15,6 +15,8 @@ import {
   requireAuthenticated,
 } from "../../lib/authz.js";
 import { enforceRateLimit } from "../../lib/rate-limit.js";
+import { incrementMetric } from "../../lib/metrics.js";
+import { recordAlertableEvent } from "../../lib/alerts.js";
 
 const evidenceSchema = z
   .object({
@@ -199,6 +201,23 @@ export async function registerCheckRunRoutes(
               !telemetryPolicy.allowDeveloperIdentifier) ||
             containsForbiddenEvidenceValue(evidence.key, evidence.value)
           ) {
+            incrementMetric("devdoctor_check_run_uploads_rejected_total", {
+              reason: "forbidden_evidence",
+            });
+            incrementMetric("devdoctor_evidence_rejections_total", {
+              reason: evidence.sensitivity,
+            });
+            void recordAlertableEvent({
+              event: "upload_rejection_spike",
+              severity: "warning",
+              source: "api.upload",
+              message:
+                "Check-run upload rejections reached the alert threshold.",
+              metadata: {
+                reason: "forbidden_evidence",
+                sensitivity: evidence.sensitivity,
+              },
+            });
             return reply.status(400).send(
               toErrorResponse({
                 code: "FORBIDDEN_SENSITIVITY",
@@ -217,6 +236,9 @@ export async function registerCheckRunRoutes(
         payload,
       );
       if (!result) {
+        incrementMetric("devdoctor_check_run_uploads_rejected_total", {
+          reason: "project_not_found",
+        });
         return reply.status(404).send(
           toErrorResponse({
             code: "PROJECT_NOT_FOUND",
@@ -225,6 +247,9 @@ export async function registerCheckRunRoutes(
           }),
         );
       }
+      incrementMetric("devdoctor_check_run_uploads_accepted_total", {
+        idempotent: result.idempotent ? "true" : "false",
+      });
       await store.createAuditLog({
         orgId: request.params.orgId,
         projectId: request.params.projectId,

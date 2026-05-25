@@ -342,3 +342,20 @@ Status date: 2026-05-24.
 No Phase 8 changes introduce AI features, remote shell execution, SaaS-supplied
 commands, automatic fix PRs, billing, enterprise SSO, marketplace, Kubernetes,
 or individual developer analytics.
+
+## Phase 9 Security And Privacy Status
+
+Status date: 2026-05-24.
+
+| Finding               | Phase 9 Status | Notes                                                                                                                                    |
+| --------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosted DB owner usage | mitigated      | Runtime rejects detectable owner/admin DB URLs and matching migration/runtime URLs in production/hosted mode.                            |
+| RLS runtime context   | mitigated      | Tenant-owned Prisma operations set `app.current_org_id`; token/session discovery uses explicit service context before app authorization. |
+| Metrics privacy       | go for beta    | Metrics labels are aggregate enums only; tests assert secret/token material does not appear.                                             |
+| Slack metrics         | go for beta    | Slack send failures increment safe counters without webhook URL labels.                                                                  |
+| Pilot reports         | go             | Report helper does not inspect repos or upload; docs forbid secrets, raw output, user names, machine IDs, and private repo details.      |
+| Paid pilot claims     | honest beta    | Manual invoicing/security docs state no Stripe, no enterprise SSO, no remote execution, and beta limitations.                            |
+
+Remaining security risks before paid/public launch: hosted proof must be
+captured, platform alerting must be wired, and artifact trust needs a final
+attestation/signing decision.

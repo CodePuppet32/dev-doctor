@@ -272,3 +272,26 @@ Remaining gaps:
 - Runtime Docker Compose smoke for API/web/worker together.
 - Production metrics/alerts around rate limiting, retention, and Slack send
   failures.
+
+## Phase 9 Test Status
+
+Status date: 2026-05-24.
+
+New or expanded coverage:
+
+- API unit tests for hosted runtime DB URL rejection.
+- API unit tests for safe metrics, metrics access policy, evidence rejection
+  counters, rate-limit counters, and Slack send failure counters.
+- Postgres integration test for hosted-like app traffic through a non-owner DB
+  role with tenant context.
+- API client/OpenAPI alignment tests.
+- Manual hosted-beta smoke workflow.
+- Docker stack smoke script and compose file for runtime image proof.
+
+Still needs live execution:
+
+- Hosted beta smoke against the actual hosted environment.
+- Docker stack smoke on a machine with Docker available.
+- Postgres integration lane in CI or local Docker.
+- GitHub artifact attestation verification on a real workflow artifact.
+- Real pilot report from at least one partner repository.

@@ -31,10 +31,11 @@ Security-relevant auth, token, and upload events are written to audit logs witho
 ## Tenant Isolation
 
 Application-layer authorization remains mandatory for every org/project route.
-Phase 8 also installs PostgreSQL RLS policies for tenant-owned tables and tests
-them through a non-owner database role. Hosted deployments should move the app
-runtime to a non-owner DB role before treating RLS as full production
-enforcement.
+Phase 8 installs PostgreSQL RLS policies for tenant-owned tables and tests them
+through a non-owner database role. Phase 9 adds runtime tenant context and
+rejects detectable owner/admin app database URLs in hosted/prod. Hosted
+operators still need to run smoke verification against the real non-owner role
+before treating RLS as production-proven.
 
 ## Rate Limiting
 
@@ -50,5 +51,6 @@ individual ranking. Sending is admin/owner gated, rate-limited, and audited.
 
 ## Release Security
 
-Release artifacts have checksums and CI artifact smoke. Signing/provenance is
-not implemented yet and remains required before public distribution.
+Release artifacts have checksums, CI artifact smoke, and GitHub artifact
+attestations for release-candidate workflow artifacts. Local dry-run artifacts
+remain checksummed only; OS-native signing remains deferred.

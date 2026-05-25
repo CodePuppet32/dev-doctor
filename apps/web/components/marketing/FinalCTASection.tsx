@@ -24,6 +24,9 @@ export function FinalCTASection() {
             <a className="marketing-button ghost large" href="/demo">
               View demo
             </a>
+            <a className="marketing-button ghost large" href="/docs#beta">
+              Join design partner beta
+            </a>
           </div>
         </div>
         <div className="cta-command" aria-label="DevDoctor local check command">

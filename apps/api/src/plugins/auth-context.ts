@@ -9,6 +9,8 @@ import type { CheckRunStore } from "../lib/store.js";
 import { hashToken } from "../lib/token-security.js";
 import { toErrorResponse } from "../lib/errors.js";
 import { enforceRateLimit } from "../lib/rate-limit.js";
+import { incrementMetric } from "../lib/metrics.js";
+import { recordAlertableEvent } from "../lib/alerts.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -57,6 +59,12 @@ export const authContextPlugin: FastifyPluginAsync<
     const projectToken = await options.store.findProjectTokenByHash(tokenHash);
     if (projectToken) {
       if (projectToken.revoked_at || isExpired(projectToken.expires_at)) {
+        incrementMetric("devdoctor_project_token_validations_total", {
+          result: projectToken.revoked_at ? "revoked" : "expired",
+        });
+        incrementMetric("devdoctor_auth_failures_total", {
+          reason: projectToken.revoked_at ? "revoked_token" : "expired_token",
+        });
         await auditAuthFailure(options.store, {
           orgId: projectToken.org_id,
           projectId: projectToken.project_id,
@@ -91,6 +99,9 @@ export const authContextPlugin: FastifyPluginAsync<
         return;
       }
       await options.store.recordProjectTokenUse(projectToken.id);
+      incrementMetric("devdoctor_project_token_validations_total", {
+        result: "accepted",
+      });
       request.authContext = {
         actor_type: "project_token",
         actor_id: projectToken.id,
@@ -156,6 +167,17 @@ export const authContextPlugin: FastifyPluginAsync<
     ) {
       return;
     }
+    incrementMetric("devdoctor_auth_failures_total", {
+      reason: "unknown_token",
+    });
+    void recordAlertableEvent({
+      event: "auth_failure_spike",
+      severity: "warning",
+      source: "api.auth",
+      message:
+        "Unknown-token authentication failures reached the alert threshold.",
+      metadata: { reason: "unknown_token" },
+    });
     void reply.status(401).send(
       toErrorResponse({
         code: "UNAUTHORIZED",

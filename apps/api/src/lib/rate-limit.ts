@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { toErrorResponse } from "./errors.js";
+import { recordAlertableEvent, sendOperationalAlert } from "./alerts.js";
+import { incrementMetric } from "./metrics.js";
 
 interface Bucket {
   count: number;
@@ -185,6 +187,16 @@ export async function enforceRateLimit(
     if (result.allowed) {
       return true;
     }
+    incrementMetric("devdoctor_rate_limited_requests_total", {
+      bucket: input.bucket,
+    });
+    void recordAlertableEvent({
+      event: "rate_limit_spike",
+      severity: "warning",
+      source: "api.rate_limit",
+      message: "Rate-limit threshold was reached.",
+      metadata: { bucket: input.bucket },
+    });
     void reply.header(
       "retry-after",
       String(result.retryAfterSeconds ?? Math.ceil(input.windowMs / 1000)),
@@ -199,6 +211,19 @@ export async function enforceRateLimit(
     return false;
   } catch (error) {
     if (shouldFailClosedOnLimiterError()) {
+      incrementMetric("devdoctor_rate_limiter_failures_total", {
+        backend: activeRateLimiter?.backend ?? "unknown",
+      });
+      void sendOperationalAlert({
+        event: "redis_readiness_failure",
+        severity: "critical",
+        source: "api.rate_limit",
+        message: "Rate limiter backend is unavailable.",
+        metadata: {
+          backend: activeRateLimiter?.backend ?? "unknown",
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
       void reply.status(503).send(
         toErrorResponse({
           code: "RATE_LIMITER_UNAVAILABLE",

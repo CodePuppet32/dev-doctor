@@ -95,3 +95,19 @@ Status date: 2026-05-24.
 
 Public/paid launch still requires signed/provenance-backed artifacts, non-owner
 hosted DB role rollout, real pilot feedback, and operational metrics/alerts.
+
+## Phase 9 Pilot-Proof Status
+
+Status date: 2026-05-24.
+
+| Risk ID                | Phase 9 Status            | Evidence                                                                                                                                                                                                               |
+| ---------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-009                  | mitigated for hosted beta | Runtime store sets `app.current_org_id` for tenant operations, uses explicit service context for auth lookups, rejects detectable owner/admin `DATABASE_URL`, and adds hosted-like non-owner app integration coverage. |
+| R-008                  | improved                  | Release-candidate workflow now generates GitHub artifact attestations from `dist/checksums.txt` on manual/tag runs.                                                                                                    |
+| R-016                  | partial                   | Docker stack smoke starts worker with Redis and checks startup logs; worker still lacks a first-class HTTP readiness endpoint.                                                                                         |
+| R-023                  | partial                   | Retention execute remains scoped and confirmed; production alerting docs now cover retention failures.                                                                                                                 |
+| R-027                  | closed for beta           | API client tests assert client paths are in OpenAPI and deferred endpoints stay excluded.                                                                                                                              |
+| New observability risk | mitigated for beta        | Safe `/metrics` endpoint and alerting docs cover upload rejection, auth, rate limits, Slack, readiness, and 5xx signals without sensitive labels.                                                                      |
+
+Paid/public launch remains blocked until real hosted smoke evidence, real pilot
+reports, and production alert wiring exist.

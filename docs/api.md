@@ -18,6 +18,7 @@ The contract is intentionally scoped to supported beta workflows:
 - audit logs for admins
 - config validation
 - aggregate-only Slack digest preview/send
+- API client coverage for these supported beta endpoints
 
 Deferred or unsupported surfaces are not documented as production endpoints:
 billing, Kubernetes, marketplace, remote execution, automatic fix PRs,
@@ -48,5 +49,5 @@ Rate limits use `RATE_LIMITED` and include `retry-after` when practical.
 ## Maintenance Rule
 
 When adding a beta-supported endpoint, update `apps/api/src/lib/openapi.ts` and
-the API contract test in `apps/api/test/api.test.ts`. Do not add aspirational
-paths for deferred product ideas.
+the API contract/API-client tests. Do not add aspirational paths for deferred
+product ideas. See `docs/api-client.md`.

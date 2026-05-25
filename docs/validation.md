@@ -68,6 +68,8 @@ CI runs:
 - `RUN_POSTGRES_TESTS=1 pnpm test:postgres`
 - Redis-backed rate limiter tests in the TypeScript unit lane
 - RLS non-owner role tests in the Postgres integration lane
+- Hosted beta smoke with `pnpm smoke:hosted-beta`
+- Docker runtime stack smoke with `pnpm smoke:docker-stack`
 - CLI smoke on Ubuntu, macOS, and Windows
 - Release dry-run checksum verification and Linux archive execution smoke
 

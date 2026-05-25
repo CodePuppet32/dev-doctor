@@ -1,0 +1,57 @@
+name: Docker stack smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_port:
+        description: "Host API port"
+        required: false
+        default: "14080"
+        type: string
+      web_port:
+        description: "Host web port"
+        required: false
+        default: "13080"
+        type: string
+      webhook_port:
+        description: "Host webhook port"
+        required: false
+        default: "14100"
+        type: string
+      postgres_port:
+        description: "Host Postgres port"
+        required: false
+        default: "55433"
+        type: string
+      redis_port:
+        description: "Host Redis port"
+        required: false
+        default: "56380"
+        type: string
+      dry_run:
+        description: "Validate compose config without starting containers"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Dockerized API/web/worker/webhook smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Docker stack smoke
+        env:
+          DEVDOCTOR_BETA_SMOKE_API_PORT: ${{ inputs.api_port }}
+          DEVDOCTOR_BETA_SMOKE_WEB_PORT: ${{ inputs.web_port }}
+          DEVDOCTOR_BETA_SMOKE_WEBHOOK_PORT: ${{ inputs.webhook_port }}
+          DEVDOCTOR_BETA_SMOKE_POSTGRES_PORT: ${{ inputs.postgres_port }}
+          DEVDOCTOR_BETA_SMOKE_REDIS_PORT: ${{ inputs.redis_port }}
+          DEVDOCTOR_SMOKE_DRY_RUN: ${{ inputs.dry_run == 'true' && '1' || '0' }}
+        run: bash scripts/docker-stack-smoke.sh

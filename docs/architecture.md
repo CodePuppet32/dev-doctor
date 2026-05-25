@@ -34,7 +34,7 @@ flowchart LR
 4. Unknown check IDs fail.
 5. Shell commands must be explicit.
 
-The API uses a store abstraction: tests use memory, while local/demo runtime uses Prisma/Postgres when `DATABASE_URL` is configured. Prisma owns organizations, projects, check runs, check results, stack tags, and tenant fields. Phase 8 adds concrete Postgres RLS policies that are verified with a non-owner DB role; the hosted app still needs a non-owner runtime role before RLS can be treated as full production enforcement.
+The API uses a store abstraction: tests use memory, while local/demo runtime uses Prisma/Postgres when `DATABASE_URL` is configured. Prisma owns organizations, projects, check runs, check results, stack tags, and tenant fields. Phase 8 adds concrete Postgres RLS policies; Phase 9 adds runtime tenant context and hosted non-owner DB role guards. Hosted deployments must still prove the target environment with the smoke flow before claiming production enforcement.
 
 ## Hosted Controls
 
@@ -42,3 +42,4 @@ The API uses a store abstraction: tests use memory, while local/demo runtime use
 - `/openapi.json` documents supported beta API paths only.
 - Retention is dry-run-first and deletes check-run data only after typed confirmation.
 - Slack digest delivery is opt-in, admin-triggered, aggregate-only, and audited.
+- `/metrics` exposes safe aggregate counters behind a hosted metrics token.

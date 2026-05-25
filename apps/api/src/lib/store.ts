@@ -338,7 +338,71 @@ export function createDefaultStore(): CheckRunStore {
       "DATABASE_URL is required unless NODE_ENV=test or DEVDOCTOR_STORE=memory is explicitly set outside production.",
     );
   }
+  assertRuntimeDatabaseUrlSafety();
   return createPrismaStore();
+}
+
+export function assertRuntimeDatabaseUrlSafety(): void {
+  const requiresNonOwnerRole =
+    process.env.NODE_ENV === "production" ||
+    process.env.DEVDOCTOR_HOSTED_BETA === "true";
+  if (!requiresNonOwnerRole) {
+    return;
+  }
+  if (process.env.DEVDOCTOR_ALLOW_OWNER_DATABASE_URL_IN_PRODUCTION === "1") {
+    return;
+  }
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    return;
+  }
+  const runtime = parseDatabaseUrl(databaseUrl, "DATABASE_URL");
+  const blockedRuntimeUsers = new Set([
+    "postgres",
+    "root",
+    "admin",
+    "rdsadmin",
+    "supabase_admin",
+    "neondb_owner",
+    "devdoctor_owner",
+    "devdoctor_migrate",
+  ]);
+  if (blockedRuntimeUsers.has(runtime.username.toLowerCase())) {
+    throw new Error(
+      "DATABASE_URL appears to use an owner/admin database role. Hosted or production runtime must use a non-owner app role.",
+    );
+  }
+  if (process.env.DATABASE_URL_MIGRATE) {
+    const migrate = parseDatabaseUrl(
+      process.env.DATABASE_URL_MIGRATE,
+      "DATABASE_URL_MIGRATE",
+    );
+    if (
+      runtime.username === migrate.username ||
+      runtime.normalizedUrl === migrate.normalizedUrl
+    ) {
+      throw new Error(
+        "DATABASE_URL must be a separate non-owner app role and must not match DATABASE_URL_MIGRATE.",
+      );
+    }
+  }
+}
+
+function parseDatabaseUrl(
+  value: string,
+  envName: string,
+): { username: string; normalizedUrl: string } {
+  try {
+    const url = new URL(value);
+    const normalized = new URL(value);
+    normalized.password = "";
+    return {
+      username: decodeURIComponent(url.username),
+      normalizedUrl: normalized.toString(),
+    };
+  } catch {
+    throw new Error(`${envName} must be a valid PostgreSQL URL.`);
+  }
 }
 
 export function createPrismaStore(prisma = new PrismaClient()): CheckRunStore {
@@ -930,9 +994,30 @@ class PrismaStore implements CheckRunStore {
     await this.prisma.$disconnect();
   }
 
+  private async withOrgContext<T>(
+    orgId: string,
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_org_id', ${orgId}, true)`;
+      return operation(tx);
+    });
+  }
+
+  private async withServiceContext<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.service_context', 'true', true)`;
+      return operation(tx);
+    });
+  }
+
   async listOrganizations(): Promise<OrganizationRecord[]> {
-    const rows = await this.prisma.organization.findMany({
-      orderBy: { created_at: "desc" },
+    const rows = await this.withServiceContext((tx) => {
+      return tx.organization.findMany({
+        orderBy: { created_at: "desc" },
+      });
     });
     return rows.map(toOrganizationRecord);
   }
@@ -941,23 +1026,29 @@ class PrismaStore implements CheckRunStore {
     name: string;
     slug: string;
   }): Promise<OrganizationRecord> {
-    const row = await this.prisma.organization.create({
-      data: { name: input.name, slug: input.slug },
+    const row = await this.withServiceContext((tx) => {
+      return tx.organization.create({
+        data: { name: input.name, slug: input.slug },
+      });
     });
     return toOrganizationRecord(row);
   }
 
   async getOrganization(orgId: string): Promise<OrganizationRecord | null> {
-    const row = await this.prisma.organization.findUnique({
-      where: { org_id: orgId },
+    const row = await this.withOrgContext(orgId, (tx) => {
+      return tx.organization.findUnique({
+        where: { org_id: orgId },
+      });
     });
     return row ? toOrganizationRecord(row) : null;
   }
 
   async listProjects(orgId: string): Promise<ProjectRecord[]> {
-    const rows = await this.prisma.project.findMany({
-      where: { org_id: orgId },
-      orderBy: { created_at: "desc" },
+    const rows = await this.withOrgContext(orgId, (tx) => {
+      return tx.project.findMany({
+        where: { org_id: orgId },
+        orderBy: { created_at: "desc" },
+      });
     });
     return rows.map(toProjectRecord);
   }
@@ -966,22 +1057,28 @@ class PrismaStore implements CheckRunStore {
     orgId: string,
     input: { name: string; slug: string },
   ): Promise<ProjectRecord | null> {
-    const org = await this.getOrganization(orgId);
-    if (!org) {
-      return null;
-    }
-    const row = await this.prisma.project.create({
-      data: { org_id: orgId, name: input.name, slug: input.slug },
+    const row = await this.withOrgContext(orgId, async (tx) => {
+      const org = await tx.organization.findUnique({
+        where: { org_id: orgId },
+      });
+      if (!org) {
+        return null;
+      }
+      return tx.project.create({
+        data: { org_id: orgId, name: input.name, slug: input.slug },
+      });
     });
-    return toProjectRecord(row);
+    return row ? toProjectRecord(row) : null;
   }
 
   async getProject(
     orgId: string,
     projectId: string,
   ): Promise<ProjectRecord | null> {
-    const row = await this.prisma.project.findFirst({
-      where: { id: projectId, org_id: orgId },
+    const row = await this.withOrgContext(orgId, (tx) => {
+      return tx.project.findFirst({
+        where: { id: projectId, org_id: orgId },
+      });
     });
     return row ? toProjectRecord(row) : null;
   }
@@ -1014,25 +1111,34 @@ class PrismaStore implements CheckRunStore {
   }
 
   async listUserMemberships(userId: string): Promise<MembershipRecord[]> {
-    const rows = await this.prisma.membership.findMany({
-      where: { user_id: userId },
+    const rows = await this.withServiceContext((tx) => {
+      return tx.membership.findMany({
+        where: { user_id: userId },
+      });
     });
     return rows.map(toMembershipRecord);
   }
 
   async listOrgMembers(orgId: string): Promise<MembershipRecord[] | null> {
-    if (!(await this.getOrganization(orgId))) {
-      return null;
-    }
-    const rows = await this.prisma.membership.findMany({
-      where: { org_id: orgId },
-      include: { user: true },
-      orderBy: { created_at: "asc" },
+    const rows = await this.withOrgContext(orgId, async (tx) => {
+      const org = await tx.organization.findUnique({
+        where: { org_id: orgId },
+      });
+      if (!org) {
+        return null;
+      }
+      return tx.membership.findMany({
+        where: { org_id: orgId },
+        include: { user: true },
+        orderBy: { created_at: "asc" },
+      });
     });
-    return rows.map((row) => ({
-      ...toMembershipRecord(row),
-      user: toUserRecord(row.user),
-    }));
+    return (
+      rows?.map((row) => ({
+        ...toMembershipRecord(row),
+        user: toUserRecord(row.user),
+      })) ?? null
+    );
   }
 
   async upsertMembership(input: {
@@ -1040,24 +1146,27 @@ class PrismaStore implements CheckRunStore {
     userId: string;
     role: string;
   }): Promise<MembershipRecord | null> {
-    if (
-      !(await this.getOrganization(input.orgId)) ||
-      !(await this.getUser(input.userId))
-    ) {
-      return null;
-    }
-    const row = await this.prisma.membership.upsert({
-      where: {
-        org_id_user_id: { org_id: input.orgId, user_id: input.userId },
-      },
-      create: {
-        org_id: input.orgId,
-        user_id: input.userId,
-        role: input.role,
-      },
-      update: { role: input.role },
+    const row = await this.withOrgContext(input.orgId, async (tx) => {
+      const [org, user] = await Promise.all([
+        tx.organization.findUnique({ where: { org_id: input.orgId } }),
+        tx.user.findUnique({ where: { id: input.userId } }),
+      ]);
+      if (!org || !user) {
+        return null;
+      }
+      return tx.membership.upsert({
+        where: {
+          org_id_user_id: { org_id: input.orgId, user_id: input.userId },
+        },
+        create: {
+          org_id: input.orgId,
+          user_id: input.userId,
+          role: input.role,
+        },
+        update: { role: input.role },
+      });
     });
-    return toMembershipRecord(row);
+    return row ? toMembershipRecord(row) : null;
   }
 
   async createProjectToken(
@@ -1073,52 +1182,66 @@ class PrismaStore implements CheckRunStore {
       createdByUserId?: string | null;
     },
   ): Promise<ProjectTokenRecord | null> {
-    if (!(await this.getProject(orgId, projectId))) {
-      return null;
-    }
-    const row = await this.prisma.projectToken.create({
-      data: {
-        org_id: orgId,
-        project_id: projectId,
-        name: input.name,
-        token_hash: input.tokenHash,
-        prefix: input.prefix,
-        last_four: input.lastFour,
-        scopes: input.scopes as Prisma.InputJsonValue,
-        expires_at: input.expiresAt ? new Date(input.expiresAt) : null,
-        created_by_user_id: input.createdByUserId ?? null,
-      },
+    const row = await this.withOrgContext(orgId, async (tx) => {
+      const project = await tx.project.findFirst({
+        where: { id: projectId, org_id: orgId },
+      });
+      if (!project) {
+        return null;
+      }
+      return tx.projectToken.create({
+        data: {
+          org_id: orgId,
+          project_id: projectId,
+          name: input.name,
+          token_hash: input.tokenHash,
+          prefix: input.prefix,
+          last_four: input.lastFour,
+          scopes: input.scopes as Prisma.InputJsonValue,
+          expires_at: input.expiresAt ? new Date(input.expiresAt) : null,
+          created_by_user_id: input.createdByUserId ?? null,
+        },
+      });
     });
-    return toProjectTokenRecord(row);
+    return row ? toProjectTokenRecord(row) : null;
   }
 
   async listProjectTokens(
     orgId: string,
     projectId: string,
   ): Promise<ProjectTokenRecord[] | null> {
-    if (!(await this.getProject(orgId, projectId))) {
-      return null;
-    }
-    const rows = await this.prisma.projectToken.findMany({
-      where: { org_id: orgId, project_id: projectId },
-      orderBy: { created_at: "desc" },
+    const rows = await this.withOrgContext(orgId, async (tx) => {
+      const project = await tx.project.findFirst({
+        where: { id: projectId, org_id: orgId },
+      });
+      if (!project) {
+        return null;
+      }
+      return tx.projectToken.findMany({
+        where: { org_id: orgId, project_id: projectId },
+        orderBy: { created_at: "desc" },
+      });
     });
-    return rows.map(toProjectTokenRecord);
+    return rows?.map(toProjectTokenRecord) ?? null;
   }
 
   async findProjectTokenByHash(
     tokenHash: string,
   ): Promise<ProjectTokenRecord | null> {
-    const row = await this.prisma.projectToken.findUnique({
-      where: { token_hash: tokenHash },
+    const row = await this.withServiceContext((tx) => {
+      return tx.projectToken.findUnique({
+        where: { token_hash: tokenHash },
+      });
     });
     return row ? toProjectTokenRecord(row) : null;
   }
 
   async recordProjectTokenUse(tokenId: string): Promise<void> {
-    await this.prisma.projectToken.update({
-      where: { id: tokenId },
-      data: { last_used_at: new Date() },
+    await this.withServiceContext(async (tx) => {
+      await tx.projectToken.update({
+        where: { id: tokenId },
+        data: { last_used_at: new Date() },
+      });
     });
   }
 
@@ -1127,17 +1250,19 @@ class PrismaStore implements CheckRunStore {
     projectId: string,
     tokenId: string,
   ): Promise<ProjectTokenRecord | null> {
-    const existing = await this.prisma.projectToken.findFirst({
-      where: { id: tokenId, org_id: orgId, project_id: projectId },
+    const row = await this.withOrgContext(orgId, async (tx) => {
+      const existing = await tx.projectToken.findFirst({
+        where: { id: tokenId, org_id: orgId, project_id: projectId },
+      });
+      if (!existing) {
+        return null;
+      }
+      return tx.projectToken.update({
+        where: { id: tokenId },
+        data: { revoked_at: existing.revoked_at ?? new Date() },
+      });
     });
-    if (!existing) {
-      return null;
-    }
-    const row = await this.prisma.projectToken.update({
-      where: { id: tokenId },
-      data: { revoked_at: existing.revoked_at ?? new Date() },
-    });
-    return toProjectTokenRecord(row);
+    return row ? toProjectTokenRecord(row) : null;
   }
 
   async createCliDeviceCode(input: {
@@ -1162,8 +1287,10 @@ class PrismaStore implements CheckRunStore {
   async findCliDeviceCodeByDeviceHash(
     deviceCodeHash: string,
   ): Promise<CliDeviceCodeRecord | null> {
-    const row = await this.prisma.cliDeviceCode.findUnique({
-      where: { device_code_hash: deviceCodeHash },
+    const row = await this.withServiceContext((tx) => {
+      return tx.cliDeviceCode.findUnique({
+        where: { device_code_hash: deviceCodeHash },
+      });
     });
     return row ? toCliDeviceCodeRecord(row) : null;
   }
@@ -1171,8 +1298,10 @@ class PrismaStore implements CheckRunStore {
   async findCliDeviceCodeByUserHash(
     userCodeHash: string,
   ): Promise<CliDeviceCodeRecord | null> {
-    const row = await this.prisma.cliDeviceCode.findUnique({
-      where: { user_code_hash: userCodeHash },
+    const row = await this.withServiceContext((tx) => {
+      return tx.cliDeviceCode.findUnique({
+        where: { user_code_hash: userCodeHash },
+      });
     });
     return row ? toCliDeviceCodeRecord(row) : null;
   }
@@ -1180,9 +1309,11 @@ class PrismaStore implements CheckRunStore {
   async markCliDeviceCodePolled(
     id: string,
   ): Promise<CliDeviceCodeRecord | null> {
-    const row = await this.prisma.cliDeviceCode.update({
-      where: { id },
-      data: { last_polled_at: new Date() },
+    const row = await this.withServiceContext((tx) => {
+      return tx.cliDeviceCode.update({
+        where: { id },
+        data: { last_polled_at: new Date() },
+      });
     });
     return toCliDeviceCodeRecord(row);
   }
@@ -1192,36 +1323,45 @@ class PrismaStore implements CheckRunStore {
     userId: string;
     orgId?: string | null;
   }): Promise<CliDeviceCodeRecord | null> {
-    const existing = await this.prisma.cliDeviceCode.findUnique({
-      where: { id: input.id },
+    const run = input.orgId
+      ? <T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) =>
+          this.withOrgContext(input.orgId!, operation)
+      : <T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) =>
+          this.withServiceContext(operation);
+    const row = await run(async (tx) => {
+      const existing = await tx.cliDeviceCode.findUnique({
+        where: { id: input.id },
+      });
+      if (!existing || existing.status !== "pending") {
+        return null;
+      }
+      return tx.cliDeviceCode.update({
+        where: { id: input.id },
+        data: {
+          status: "approved",
+          user_id: input.userId,
+          org_id: input.orgId ?? null,
+          approved_at: new Date(),
+        },
+      });
     });
-    if (!existing || existing.status !== "pending") {
-      return null;
-    }
-    const row = await this.prisma.cliDeviceCode.update({
-      where: { id: input.id },
-      data: {
-        status: "approved",
-        user_id: input.userId,
-        org_id: input.orgId ?? null,
-        approved_at: new Date(),
-      },
-    });
-    return toCliDeviceCodeRecord(row);
+    return row ? toCliDeviceCodeRecord(row) : null;
   }
 
   async consumeCliDeviceCode(id: string): Promise<CliDeviceCodeRecord | null> {
-    const existing = await this.prisma.cliDeviceCode.findUnique({
-      where: { id },
+    const row = await this.withServiceContext(async (tx) => {
+      const existing = await tx.cliDeviceCode.findUnique({
+        where: { id },
+      });
+      if (!existing || existing.status !== "approved") {
+        return null;
+      }
+      return tx.cliDeviceCode.update({
+        where: { id },
+        data: { status: "consumed", consumed_at: new Date() },
+      });
     });
-    if (!existing || existing.status !== "approved") {
-      return null;
-    }
-    const row = await this.prisma.cliDeviceCode.update({
-      where: { id },
-      data: { status: "consumed", consumed_at: new Date() },
-    });
-    return toCliDeviceCodeRecord(row);
+    return row ? toCliDeviceCodeRecord(row) : null;
   }
 
   async createCliSession(input: {
@@ -1286,36 +1426,49 @@ class PrismaStore implements CheckRunStore {
     metadata?: Record<string, unknown>;
     requestId?: string | null;
   }): Promise<AuditLogRecord | null> {
-    if (!(await this.getOrganization(input.orgId))) {
+    if (!isUuid(input.orgId)) {
       return null;
     }
-    const row = await this.prisma.auditLog.create({
-      data: {
-        org_id: input.orgId,
-        project_id: input.projectId ?? null,
-        actor_user_id: input.actorUserId ?? null,
-        actor_type: input.actorType,
-        actor_id: input.actorId ?? null,
-        auth_method: input.authMethod ?? null,
-        action: input.action,
-        target_type: input.targetType,
-        target_id: input.targetId ?? null,
-        metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
-        request_id: input.requestId ?? null,
-      },
+    const row = await this.withOrgContext(input.orgId, async (tx) => {
+      const org = await tx.organization.findUnique({
+        where: { org_id: input.orgId },
+      });
+      if (!org) {
+        return null;
+      }
+      return tx.auditLog.create({
+        data: {
+          org_id: input.orgId,
+          project_id: input.projectId ?? null,
+          actor_user_id: input.actorUserId ?? null,
+          actor_type: input.actorType,
+          actor_id: input.actorId ?? null,
+          auth_method: input.authMethod ?? null,
+          action: input.action,
+          target_type: input.targetType,
+          target_id: input.targetId ?? null,
+          metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+          request_id: input.requestId ?? null,
+        },
+      });
     });
-    return toAuditLogRecord(row);
+    return row ? toAuditLogRecord(row) : null;
   }
 
   async listAuditLogs(orgId: string): Promise<AuditLogRecord[] | null> {
-    if (!(await this.getOrganization(orgId))) {
-      return null;
-    }
-    const rows = await this.prisma.auditLog.findMany({
-      where: { org_id: orgId },
-      orderBy: { created_at: "desc" },
+    const rows = await this.withOrgContext(orgId, async (tx) => {
+      const org = await tx.organization.findUnique({
+        where: { org_id: orgId },
+      });
+      if (!org) {
+        return null;
+      }
+      return tx.auditLog.findMany({
+        where: { org_id: orgId },
+        orderBy: { created_at: "desc" },
+      });
     });
-    return rows.map(toAuditLogRecord);
+    return rows?.map(toAuditLogRecord) ?? null;
   }
 
   async createCheckRun(
@@ -1323,31 +1476,33 @@ class PrismaStore implements CheckRunStore {
     projectId: string,
     payload: CheckRunPayload,
   ): Promise<{ checkRun: CheckRunRecord; idempotent: boolean } | null> {
-    const project = await this.getProject(orgId, projectId);
-    if (!project) {
-      return null;
-    }
-    const existing = await this.prisma.checkRun.findUnique({
-      where: {
-        org_id_project_id_run_id: {
-          org_id: orgId,
-          project_id: projectId,
-          run_id: payload.runId,
+    return this.withOrgContext(orgId, async (tx) => {
+      const project = await tx.project.findFirst({
+        where: { id: projectId, org_id: orgId },
+      });
+      if (!project) {
+        return null;
+      }
+      const existing = await tx.checkRun.findUnique({
+        where: {
+          org_id_project_id_run_id: {
+            org_id: orgId,
+            project_id: projectId,
+            run_id: payload.runId,
+          },
         },
-      },
-      include: { results: true },
-    });
-    if (existing) {
-      return {
-        checkRun: toCheckRunRecord(existing, project.slug),
-        idempotent: true,
-      };
-    }
+        include: { results: true },
+      });
+      if (existing) {
+        return {
+          checkRun: toCheckRunRecord(existing, project.slug),
+          idempotent: true,
+        };
+      }
 
-    const stackTags = stackTagsFromPayload(payload);
-    const status = deriveRunStatus(payload.results);
-    const summary = payload.summary ?? summarizeResults(payload.results);
-    const checkRun = await this.prisma.$transaction(async (tx) => {
+      const stackTags = stackTagsFromPayload(payload);
+      const status = deriveRunStatus(payload.results);
+      const summary = payload.summary ?? summarizeResults(payload.results);
       const run = await tx.checkRun.create({
         data: {
           org_id: orgId,
@@ -1415,15 +1570,15 @@ class PrismaStore implements CheckRunStore {
           update: {},
         });
       }
-      return tx.checkRun.findUniqueOrThrow({
+      const checkRun = await tx.checkRun.findUniqueOrThrow({
         where: { id: run.id },
         include: { results: true },
       });
+      return {
+        checkRun: toCheckRunRecord(checkRun, project.slug),
+        idempotent: false,
+      };
     });
-    return {
-      checkRun: toCheckRunRecord(checkRun, project.slug),
-      idempotent: false,
-    };
   }
 
   async listCheckRuns(
@@ -1431,19 +1586,23 @@ class PrismaStore implements CheckRunStore {
     projectId: string,
     query: CheckRunQuery = {},
   ): Promise<CheckRunRecord[]> {
-    const project = await this.getProject(orgId, projectId);
-    if (!project) {
-      return [];
-    }
-    const rows = await this.prisma.checkRun.findMany({
-      where: checkRunPrismaWhere(orgId, projectId, query),
-      include: { results: true },
-      orderBy: {
-        created_at: query.sort === "created_at_asc" ? "asc" : "desc",
-      },
-      take: query.limit ?? 50,
+    return this.withOrgContext(orgId, async (tx) => {
+      const project = await tx.project.findFirst({
+        where: { id: projectId, org_id: orgId },
+      });
+      if (!project) {
+        return [];
+      }
+      const rows = await tx.checkRun.findMany({
+        where: checkRunPrismaWhere(orgId, projectId, query),
+        include: { results: true },
+        orderBy: {
+          created_at: query.sort === "created_at_asc" ? "asc" : "desc",
+        },
+        take: query.limit ?? 50,
+      });
+      return rows.map((row) => toCheckRunRecord(row, project.slug));
     });
-    return rows.map((row) => toCheckRunRecord(row, project.slug));
   }
 
   async getCheckRun(
@@ -1451,21 +1610,25 @@ class PrismaStore implements CheckRunStore {
     projectId: string,
     runId: string,
   ): Promise<CheckRunRecord | null> {
-    const project = await this.getProject(orgId, projectId);
-    if (!project) {
-      return null;
-    }
-    const row = await this.prisma.checkRun.findFirst({
-      where: {
-        org_id: orgId,
-        project_id: projectId,
-        OR: isUuid(runId)
-          ? [{ id: runId }, { run_id: runId }]
-          : [{ run_id: runId }],
-      },
-      include: { results: true },
+    return this.withOrgContext(orgId, async (tx) => {
+      const project = await tx.project.findFirst({
+        where: { id: projectId, org_id: orgId },
+      });
+      if (!project) {
+        return null;
+      }
+      const row = await tx.checkRun.findFirst({
+        where: {
+          org_id: orgId,
+          project_id: projectId,
+          OR: isUuid(runId)
+            ? [{ id: runId }, { run_id: runId }]
+            : [{ run_id: runId }],
+        },
+        include: { results: true },
+      });
+      return row ? toCheckRunRecord(row, project.slug) : null;
     });
-    return row ? toCheckRunRecord(row, project.slug) : null;
   }
 
   async projectHealth(
@@ -1506,62 +1669,89 @@ class PrismaStore implements CheckRunStore {
     orgId: string,
     projectId: string,
   ): Promise<string[] | null> {
-    if (!(await this.getProject(orgId, projectId))) {
-      return null;
-    }
-    const tags = await this.prisma.projectStackTag.findMany({
-      where: { org_id: orgId, project_id: projectId },
-      orderBy: { tag: "asc" },
+    const tags = await this.withOrgContext(orgId, async (tx) => {
+      const project = await tx.project.findFirst({
+        where: { id: projectId, org_id: orgId },
+      });
+      if (!project) {
+        return null;
+      }
+      return tx.projectStackTag.findMany({
+        where: { org_id: orgId, project_id: projectId },
+        orderBy: { tag: "asc" },
+      });
     });
-    return unique(tags.map((tag) => tag.tag));
+    return tags ? unique(tags.map((tag) => tag.tag)) : null;
   }
 
   async orgDashboard(orgId: string): Promise<OrgDashboard | null> {
-    if (!(await this.getOrganization(orgId))) {
-      return null;
-    }
-    const projects = await this.listProjects(orgId);
-    const runs = await this.prisma.checkRun.findMany({
-      where: { org_id: orgId },
-      include: { results: true, project: true },
-      orderBy: { created_at: "desc" },
-      take: 100,
-    });
-    const health = await Promise.all(
-      projects.map((project) => this.projectHealth(orgId, project.id)),
-    );
-    const scored = health.filter(
-      (item): item is HealthSummary => item !== null && item.score !== null,
-    );
-    const average =
-      scored.length === 0
-        ? null
-        : Math.round(
-            scored.reduce((total, item) => total + (item.score ?? 0), 0) /
-              scored.length,
-          );
-    return {
-      totalProjects: projects.length,
-      projectsWithRecentFailures: health.filter(
-        (item) => item?.status === "warning" || item?.status === "failing",
-      ).length,
-      averageSetupHealth: average,
-      topFailures: topFailures(
-        runs.flatMap((run) =>
-          run.results.map((result) =>
-            toMetricResult(run.id, toCheckResultRecord(result)),
+    return this.withOrgContext(orgId, async (tx) => {
+      const org = await tx.organization.findUnique({
+        where: { org_id: orgId },
+      });
+      if (!org) {
+        return null;
+      }
+      const projects = await tx.project.findMany({
+        where: { org_id: orgId },
+        orderBy: { created_at: "desc" },
+      });
+      const runs = await tx.checkRun.findMany({
+        where: { org_id: orgId },
+        include: { results: true, project: true },
+        orderBy: { created_at: "desc" },
+        take: 100,
+      });
+      const health = projects.map((project) => {
+        const projectRuns = runs
+          .filter((run) => run.project_id === project.id)
+          .map((run) => toCheckRunRecord(run, project.slug));
+        return calculateProjectHealth(
+          projectRuns.map(toMetricRun),
+          projectRuns.flatMap((run) =>
+            (run.results ?? []).map((result) => toMetricResult(run.id, result)),
+          ),
+          unique(projectRuns.flatMap((run) => run.stack_tags)),
+        );
+      });
+      const scored = health.filter(
+        (item): item is HealthSummary => item !== null && item.score !== null,
+      );
+      const average =
+        scored.length === 0
+          ? null
+          : Math.round(
+              scored.reduce((total, item) => total + (item.score ?? 0), 0) /
+                scored.length,
+            );
+      return {
+        totalProjects: projects.length,
+        projectsWithRecentFailures: health.filter(
+          (item) => item?.status === "warning" || item?.status === "failing",
+        ).length,
+        averageSetupHealth: average,
+        topFailures: topFailures(
+          runs.flatMap((run) =>
+            run.results.map((result) =>
+              toMetricResult(run.id, toCheckResultRecord(result)),
+            ),
           ),
         ),
-      ),
-      recentRuns: runs
-        .map((run) => toCheckRunRecord(run, run.project.slug))
-        .slice(0, 10),
-    };
+        recentRuns: runs
+          .map((run) => toCheckRunRecord(run, run.project.slug))
+          .slice(0, 10),
+      };
+    });
   }
 
   async readiness(): Promise<Record<string, string>> {
-    await this.prisma.$queryRaw`SELECT 1`;
-    return { db: "ok" };
+    const rows = await this.prisma.$queryRaw<Array<{ current_user: string }>>`
+      SELECT current_user
+    `;
+    return {
+      db: "ok",
+      runtimeDbRole: classifyDatabaseRole(rows[0]?.current_user ?? "unknown"),
+    };
   }
 }
 
@@ -2055,4 +2245,18 @@ function checkRunPrismaWhere(
     where.results = { some: resultFilters };
   }
   return where;
+}
+
+function classifyDatabaseRole(role: string): string {
+  if (
+    /^(postgres|root|admin|rdsadmin|supabase_admin|neondb_owner|devdoctor_owner|devdoctor_migrate)$/i.test(
+      role,
+    )
+  ) {
+    return "owner_or_migration";
+  }
+  if (/app|runtime/i.test(role)) {
+    return "non_owner_runtime";
+  }
+  return "non_owner_or_unknown";
 }

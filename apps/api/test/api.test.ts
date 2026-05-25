@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { assertOrgScoped } from "../src/lib/rls.js";
 import { calculateProjectHealth, topFailures } from "../src/lib/health.js";
-import { createDefaultStore, createMemoryStore } from "../src/lib/store.js";
+import {
+  assertRuntimeDatabaseUrlSafety,
+  createDefaultStore,
+  createMemoryStore,
+} from "../src/lib/store.js";
 import {
   assertRateLimitStartupSafety,
   createRedisRateLimiter,
@@ -12,6 +16,16 @@ import {
   assertRetentionCanExecute,
   retentionExecuteConfirmation,
 } from "../src/lib/retention.js";
+import {
+  isMetricsRequestAllowed,
+  resetMetricsForTests,
+} from "../src/lib/metrics.js";
+import {
+  buildAlertPayload,
+  resetAlertCountersForTests,
+  sendOperationalAlert,
+} from "../src/lib/alerts.js";
+import { toSafeErrorResponse } from "../src/lib/errors.js";
 import {
   assertTokenHashSecretSafety,
   DEFAULT_HASH_SECRET,
@@ -189,8 +203,22 @@ function restoreEnv(key: string, value: string | undefined): void {
   process.env[key] = value;
 }
 
+function snapshotEnv(keys: string[]): Record<string, string | undefined> {
+  return Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+}
+
+function restoreEnvSnapshot(
+  snapshot: Record<string, string | undefined>,
+): void {
+  for (const [key, value] of Object.entries(snapshot)) {
+    restoreEnv(key, value);
+  }
+}
+
 afterEach(async () => {
   await resetRateLimiterForTests();
+  resetMetricsForTests();
+  resetAlertCountersForTests();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -313,6 +341,43 @@ describe("api service", () => {
     restoreEnv("TOKEN_HASH_SECRET", previousHashSecret);
   });
 
+  it("rejects detectable owner or migration database URLs in hosted runtime", () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousHosted = process.env.DEVDOCTOR_HOSTED_BETA;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    const previousMigrateUrl = process.env.DATABASE_URL_MIGRATE;
+    const previousAllow =
+      process.env.DEVDOCTOR_ALLOW_OWNER_DATABASE_URL_IN_PRODUCTION;
+
+    process.env.NODE_ENV = "production";
+    process.env.DATABASE_URL =
+      "postgresql://postgres:secret@localhost:5432/devdoctor";
+    delete process.env.DATABASE_URL_MIGRATE;
+    delete process.env.DEVDOCTOR_ALLOW_OWNER_DATABASE_URL_IN_PRODUCTION;
+    expect(() => assertRuntimeDatabaseUrlSafety()).toThrow(/owner\/admin/);
+
+    process.env.DATABASE_URL =
+      "postgresql://devdoctor_app:secret@localhost:5432/devdoctor";
+    process.env.DATABASE_URL_MIGRATE =
+      "postgresql://devdoctor_app:secret@localhost:5432/devdoctor";
+    expect(() => assertRuntimeDatabaseUrlSafety()).toThrow(
+      /DATABASE_URL_MIGRATE/,
+    );
+
+    process.env.DATABASE_URL_MIGRATE =
+      "postgresql://devdoctor_migrate:secret@localhost:5432/devdoctor";
+    expect(() => assertRuntimeDatabaseUrlSafety()).not.toThrow();
+
+    restoreEnv("NODE_ENV", previousNodeEnv);
+    restoreEnv("DEVDOCTOR_HOSTED_BETA", previousHosted);
+    restoreEnv("DATABASE_URL", previousDatabaseUrl);
+    restoreEnv("DATABASE_URL_MIGRATE", previousMigrateUrl);
+    restoreEnv(
+      "DEVDOCTOR_ALLOW_OWNER_DATABASE_URL_IN_PRODUCTION",
+      previousAllow,
+    );
+  });
+
   it("reports not ready when required persistence is unavailable", async () => {
     const store = createMemoryStore();
     store.readiness = async () => {
@@ -322,6 +387,88 @@ describe("api service", () => {
     const ready = await app.inject({ method: "GET", url: "/ready" });
     expect(ready.statusCode).toBe(503);
     expect(ready.json<{ ok: boolean }>().ok).toBe(false);
+    expect(JSON.stringify(ready.json())).not.toContain("database unavailable");
+  });
+
+  it("sanitizes production errors with stable codes and request ids", async () => {
+    const previous = snapshotEnv([
+      "NODE_ENV",
+      "DATABASE_URL",
+      "DEVDOCTOR_AUTH_MODE",
+      "DEVDOCTOR_WEB_URL",
+      "DEVDOCTOR_API_URL",
+      "TOKEN_HASH_SECRET",
+      "DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION",
+      "DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT",
+    ]);
+    process.env.NODE_ENV = "production";
+    process.env.DATABASE_URL =
+      "postgresql://devdoctor_app:secret@localhost:5432/devdoctor";
+    process.env.DEVDOCTOR_AUTH_MODE = "development";
+    process.env.DEVDOCTOR_WEB_URL = "http://localhost:3000";
+    process.env.DEVDOCTOR_API_URL = "http://localhost:4000";
+    process.env.TOKEN_HASH_SECRET = "production-test-token-secret-12345";
+    process.env.DEVDOCTOR_ALLOW_DEVELOPMENT_AUTH_IN_PRODUCTION = "1";
+    process.env.DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT = "1";
+
+    const store = createMemoryStore();
+    store.listOrganizations = async () => {
+      throw new Error(
+        "PrismaClientKnownRequestError postgresql://user:super-secret@db.internal/app TOKEN=ddp_secret_value",
+      );
+    };
+    const app = await createApp({ store, authMode: "development" });
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/orgs",
+      headers: { "x-request-id": "req-prod-safe" },
+    });
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({
+      error: {
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Internal server error.",
+        requestId: "req-prod-safe",
+      },
+    });
+    expect(response.body).not.toContain("Prisma");
+    expect(response.body).not.toContain("super-secret");
+    expect(response.body).not.toContain("ddp_secret_value");
+    await app.close();
+    restoreEnvSnapshot(previous);
+  });
+
+  it("maps validation and service errors without leaking sensitive payloads", async () => {
+    const { app, orgId, projectId } = await createScopedProject();
+    const invalid = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      payload: {
+        runId: "invalid",
+        projectSlug: "payments",
+        configVersion: 1,
+        startedAt: "not-a-date",
+        completedAt: "not-a-date",
+        results: [],
+        token: "ddp_secret_value",
+      },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(
+      invalid.json<{ error: { code: string; requestId: string } }>().error.code,
+    ).toBe("VALIDATION_ERROR");
+    expect(invalid.body).not.toContain("ddp_secret_value");
+    expect(invalid.body).not.toContain("ZodError");
+
+    const safeRetention = toSafeErrorResponse(
+      new Error(
+        "Retention failed for DATABASE_URL=postgresql://user:secret@localhost/db token=ddp_secret_value",
+      ),
+      "req-retention",
+      "production",
+    );
+    expect(JSON.stringify(safeRetention.body)).not.toContain("secret");
+    expect(safeRetention.body.error.code).toBe("INTERNAL_SERVER_ERROR");
   });
 
   it("runs invite-only beta browser login through hashed sessions", async () => {
@@ -578,6 +725,14 @@ describe("api service", () => {
   it("previews and mock-sends aggregate-only Slack digest for admins", async () => {
     vi.stubEnv("DEVDOCTOR_SLACK_MOCK_SEND", "true");
     const admin = await createUserSession("admin");
+    const otherOrg = await admin.store.createOrganization({
+      name: "Other Confidential Org",
+      slug: `other-confidential-${crypto.randomUUID()}`,
+    });
+    await admin.store.createProject(otherOrg.id, {
+      name: "Other Confidential Project",
+      slug: "other-confidential",
+    });
     const preview = await admin.app.inject({
       method: "GET",
       url: `/v1/orgs/${admin.orgId}/slack/digest/preview`,
@@ -586,6 +741,7 @@ describe("api service", () => {
     expect(preview.statusCode).toBe(200);
     const previewBody = JSON.stringify(preview.json());
     expect(previewBody).toContain("Privacy: aggregate setup health only");
+    expect(previewBody).not.toContain("Other Confidential");
     expect(previewBody).not.toMatch(/ddp_|ddc_|postgres:\/\//i);
 
     const sent = await admin.app.inject({
@@ -860,6 +1016,158 @@ describe("api service", () => {
     restoreEnv("REDIS_URL", previousRedis);
     restoreEnv("DEVDOCTOR_RATE_LIMIT_BACKEND", previousBackend);
     restoreEnv("DEVDOCTOR_ALLOW_IN_MEMORY_RATE_LIMIT", previousAllow);
+  });
+
+  it("exports safe aggregate metrics without sensitive token or evidence values", async () => {
+    const { app, orgId, projectId, token } = await createProjectTokenApp();
+    const body = payload("metrics_secret_rejected");
+    body.results[0]!.evidence = [
+      {
+        key: "DATABASE_URL",
+        value: "postgresql://devdoctor:super-secret@localhost:5432/app",
+        sensitivity: "secret_value",
+        uploadableByDefault: false,
+      },
+    ];
+    const rejected = await app.inject({
+      method: "POST",
+      url: `/v1/orgs/${orgId}/projects/${projectId}/check-runs`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: body,
+    });
+    expect(rejected.statusCode).toBe(400);
+
+    await app.inject({
+      method: "GET",
+      url: "/v1/orgs",
+      headers: { authorization: "Bearer ddp_secret_token_material" },
+    });
+
+    const metrics = await app.inject({ method: "GET", url: "/metrics" });
+    const text = metrics.body;
+    expect(metrics.statusCode).toBe(200);
+    expect(text).toContain("devdoctor_evidence_rejections_total");
+    expect(text).toContain('reason="secret_value"');
+    expect(text).toContain("devdoctor_auth_failures_total");
+    expect(text).not.toContain("super-secret");
+    expect(text).not.toContain("ddp_secret_token_material");
+  });
+
+  it("tracks rate-limit and Slack send failures with safe labels", async () => {
+    const app = await createApp();
+    let limited = await app.inject({
+      method: "POST",
+      url: "/v1/auth/device/start",
+    });
+    for (let index = 0; index < 25 && limited.statusCode !== 429; index += 1) {
+      limited = await app.inject({
+        method: "POST",
+        url: "/v1/auth/device/start",
+      });
+    }
+    expect(limited.statusCode).toBe(429);
+
+    const previousSlackEnabled = process.env.DEVDOCTOR_SLACK_DELIVERY_ENABLED;
+    const previousSlackWebhook = process.env.DEVDOCTOR_SLACK_WEBHOOK_URL;
+    const previousMock = process.env.DEVDOCTOR_SLACK_MOCK_SEND;
+    process.env.DEVDOCTOR_SLACK_DELIVERY_ENABLED = "true";
+    process.env.DEVDOCTOR_SLACK_WEBHOOK_URL = "http://127.0.0.1:1/slack";
+    delete process.env.DEVDOCTOR_SLACK_MOCK_SEND;
+    const admin = await createUserSession("admin");
+    const send = await admin.app.inject({
+      method: "POST",
+      url: `/v1/orgs/${admin.orgId}/slack/digest/send`,
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    expect(send.statusCode).toBe(500);
+
+    const metrics = await admin.app.inject({ method: "GET", url: "/metrics" });
+    expect(metrics.body).toContain("devdoctor_rate_limited_requests_total");
+    expect(metrics.body).toContain("devdoctor_slack_digest_send_total");
+    expect(metrics.body).toContain('result="failure"');
+    expect(metrics.body).not.toContain("127.0.0.1");
+
+    restoreEnv("DEVDOCTOR_SLACK_DELIVERY_ENABLED", previousSlackEnabled);
+    restoreEnv("DEVDOCTOR_SLACK_WEBHOOK_URL", previousSlackWebhook);
+    restoreEnv("DEVDOCTOR_SLACK_MOCK_SEND", previousMock);
+  });
+
+  it("requires a metrics bearer token in hosted or production mode", () => {
+    expect(
+      isMetricsRequestAllowed({
+        nodeEnv: "production",
+        hostedBeta: "false",
+        token: "metrics-token",
+        authorization: "Bearer wrong",
+      }),
+    ).toBe(false);
+    expect(
+      isMetricsRequestAllowed({
+        nodeEnv: "production",
+        hostedBeta: "false",
+        token: "metrics-token",
+        authorization: "Bearer metrics-token",
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps operational alerts disabled by default and redacts payloads", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      sendOperationalAlert({
+        event: "test",
+        severity: "warning",
+        source: "api.test",
+        message: "postgresql://user:secret@localhost/db failed",
+        metadata: {
+          token: "ddp_secret_value",
+          dsn: "redis://:secret@localhost:6379",
+          count: 3,
+        },
+      }),
+    ).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const payload = buildAlertPayload({
+      event: "test",
+      severity: "critical",
+      source: "api.test",
+      message: "Bearer ddp_secret_value failed",
+      metadata: {
+        env: "DATABASE_URL=postgresql://user:secret@localhost/db",
+      },
+    });
+    expect(JSON.stringify(payload)).not.toContain("ddp_secret_value");
+    expect(JSON.stringify(payload)).not.toContain("user:secret");
+  });
+
+  it("sends a test operational alert with a mock sender", async () => {
+    process.env.DEVDOCTOR_ALERTS_ENABLED = "true";
+    process.env.DEVDOCTOR_ALERT_WEBHOOK_URL =
+      "https://alerts.example.test/hook";
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      sendOperationalAlert({
+        event: "test_alert",
+        severity: "warning",
+        source: "api.test",
+        message: "test alert",
+        metadata: { token: "ddp_secret_value" },
+      }),
+    ).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const calls = fetchMock.mock.calls as unknown as Array<
+      [unknown, { body?: unknown }]
+    >;
+    const init = calls[0]?.[1];
+    if (!init || typeof init !== "object") {
+      throw new Error("expected fetch init");
+    }
+    const body = String((init as { body?: unknown }).body);
+    expect(body).toContain("test_alert");
+    expect(body).not.toContain("ddp_secret_value");
   });
 
   it("publishes a useful beta OpenAPI contract without deferred surfaces", async () => {
